@@ -74,6 +74,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -84,10 +87,28 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          notes="Requirements: Linux needs libllvm18 and gcc; macOS needs llvm@18 (Homebrew) and the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc."
+          notes="$RUNNER_TEMP/release-notes.md"
+          previous=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          repo="https://github.com/${GH_REPO}"
+          {
+            echo "Requirements: Linux needs libllvm18 and gcc; macOS needs llvm@18 (Homebrew) and the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc."
+            echo
+            echo "## Changelog"
+            if [ -n "$previous" ]; then
+              git log --no-merges --reverse --pretty=format:"- %s ([%h](${repo}/commit/%H))" "${previous}..${TAG}"
+              echo
+              echo
+              echo "**Previous release:** [${previous}](${repo}/releases/tag/${previous})"
+              echo
+              echo "**Full changelog:** [${previous}...${TAG}](${repo}/compare/${previous}...${TAG})"
+            else
+              git log --no-merges --reverse --pretty=format:"- %s ([%h](${repo}/commit/%H))" "${TAG}"
+              echo
+            fi
+          } > "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --title "$TAG" --notes "$notes" --draft=false
+            gh release edit "$TAG" --title "$TAG" --notes-file "$notes" --draft=false
           else
-            gh release create "$TAG" dist/* --title "$TAG" --notes "$notes" --verify-tag
+            gh release create "$TAG" dist/* --title "$TAG" --notes-file "$notes" --verify-tag
           fi
