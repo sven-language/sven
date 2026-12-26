@@ -5,7 +5,7 @@ A compiled language with C++-like syntax where safety is proven before the progr
 - **Refinement types** cover values: overflow, division by zero, array bounds, casts, contracts.
 - **Separation logic** covers memory: use after free, double free, leaks, null, aliasing.
 
-No runtime checks are generated. Proofs use cvc5, code is produced with LLVM.
+No runtime safety checks are generated; a failed allocation traps. Proofs use cvc5, code is produced with LLVM 18 or newer.
 
 ## Build
 
@@ -18,7 +18,7 @@ solver for the current system. Libraries also need `git`, `curl`, `tar` and `ssh
 | macOS | `brew install llvm@18` and the Xcode command line tools |
 | Windows, MSYS2 UCRT64 | `pacman -S make unzip curl mingw-w64-ucrt-x86_64-{gcc,llvm,zlib}` |
 
-Set `LLVM_CONFIG` to use another LLVM installation.
+LLVM 18 or newer is required. Set `LLVM_CONFIG` to use another LLVM installation.
 
 ```sh
 make cvc5
