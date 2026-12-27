@@ -1,0 +1,3 @@
+// error: enum 'E' contains itself
+struct S { E e; }
+enum E { A(S), B }

@@ -1,0 +1,2 @@
+// error: enum 'E' contains itself
+enum E { A(E[2]), B }

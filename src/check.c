@@ -1804,6 +1804,77 @@ static void check_raw_types(Vec *uses) {
     }
 }
 
+typedef struct {
+    StructDecl *sd;
+    EnumDecl *ed;
+    int color;
+} ValueNode;
+
+static ValueNode *value_node(Vec *nodes, StructDecl *sd, EnumDecl *ed) {
+    for (int i = 0; i < nodes->len; i++) {
+        ValueNode *node = nodes->items[i];
+        if (node->sd == sd && node->ed == ed) return node;
+    }
+    return NULL;
+}
+
+static ValueNode *value_target(Vec *nodes, Type *type) {
+    while (type && type->kind == TY_ARRAY) type = type->elem;
+    if (!type) return NULL;
+    if (type->kind == TY_STRUCT) return value_node(nodes, type->sd, NULL);
+    if (type->kind == TY_ENUM) return value_node(nodes, NULL, type->ed);
+    return NULL;
+}
+
+static bool value_cycle(Vec *nodes, ValueNode *node) {
+    node->color = 1;
+    if (node->sd) {
+        for (int i = 0; i < node->sd->fields.len; i++) {
+            ValueNode *next = value_target(nodes, ((Field *)node->sd->fields.items[i])->type);
+            if (!next) continue;
+            if (next->color == 1) {
+                diag_error(node->sd->loc, "type", "struct '%s' contains itself by value", node->sd->name);
+                return true;
+            }
+            if (!next->color && value_cycle(nodes, next)) return true;
+        }
+    } else {
+        for (int i = 0; i < node->ed->variants.len; i++) {
+            Variant *variant = node->ed->variants.items[i];
+            for (int j = 0; j < variant->types.len; j++) {
+                ValueNode *next = value_target(nodes, variant->types.items[j]);
+                if (!next) continue;
+                if (next->color == 1) {
+                    diag_error(node->ed->loc, "type", "enum '%s' contains itself", node->ed->name);
+                    return true;
+                }
+                if (!next->color && value_cycle(nodes, next)) return true;
+            }
+        }
+    }
+    node->color = 2;
+    return false;
+}
+
+static bool check_value_cycles(Program *program) {
+    Vec nodes = {0};
+    for (int i = 0; i < program->structs.len; i++) {
+        ValueNode *node = xalloc(sizeof *node);
+        node->sd = program->structs.items[i];
+        vec_push(&nodes, node);
+    }
+    for (int i = 0; i < program->enums.len; i++) {
+        ValueNode *node = xalloc(sizeof *node);
+        node->ed = program->enums.items[i];
+        vec_push(&nodes, node);
+    }
+    for (int i = 0; i < nodes.len; i++) {
+        ValueNode *node = nodes.items[i];
+        if (!node->color && value_cycle(&nodes, node)) return false;
+    }
+    return true;
+}
+
 static void register_decl(Program *program, Decl *decl) {
     vec_push(&program->decls, decl);
     if (decl->generics.len && !decl->origin) return;
@@ -1927,6 +1998,7 @@ bool check_program(Program *program) {
         }
         if (diag_errors) return false;
     }
+    if (!check_value_cycles(program)) return false;
     check_raw_types(&raw_uses);
     check_termination(program);
     for (int i = 0; i < program->funcs.len; i++) {
