@@ -19,8 +19,8 @@ else
 CVC5_OS := Linux
 endif
 CVC5_PACKAGE := cvc5-$(CVC5_OS)-$(ARCH)-$(CVC5_FLAVOR)
-LLVM_CONFIG ?= $(firstword $(shell command -v llvm-config-18 /opt/homebrew/opt/llvm@18/bin/llvm-config \
-               /usr/local/opt/llvm@18/bin/llvm-config llvm-config 2>/dev/null))
+LLVM_CONFIG ?= $(firstword $(shell command -v llvm-config-23 /opt/homebrew/opt/llvm/bin/llvm-config \
+               /usr/local/opt/llvm/bin/llvm-config llvm-config 2>/dev/null))
 CVC5_VERSION := 1.5.0
 CVC5 ?= $(if $(wildcard third_party/cvc5),third_party/cvc5,/opt/cvc5)
 PREFIX ?= /usr/local

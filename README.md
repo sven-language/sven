@@ -5,7 +5,7 @@ A compiled language with C++-like syntax where safety is proven before the progr
 - **Refinement types** cover values: overflow, division by zero, array bounds, casts, contracts.
 - **Separation logic** covers memory: use after free, double free, leaks, null, aliasing.
 
-No runtime safety checks are generated; a failed allocation traps. Proofs use cvc5, code is produced with LLVM 18 or newer.
+No runtime safety checks are generated; a failed allocation traps. Proofs use cvc5, code is produced with LLVM 23.
 
 ## Build
 
@@ -14,11 +14,12 @@ solver for the current system. Libraries also need `git`, `curl`, `tar` and `ssh
 
 | System | Packages |
 | --- | --- |
-| Debian, Ubuntu | `apt install gcc make curl unzip llvm-18-dev zlib1g-dev` |
-| macOS | `brew install llvm@18` and the Xcode command line tools |
-| Windows, MSYS2 UCRT64 | `pacman -S make unzip curl mingw-w64-ucrt-x86_64-{gcc,llvm,zlib}` |
+| Debian, Ubuntu | `apt install gcc make curl unzip llvm-23-dev zlib1g-dev` (from apt.llvm.org if needed) |
+| macOS | `brew install llvm` and the Xcode command line tools |
+| Windows, MSYS2 UCRT64 | `pacman -S make unzip curl mingw-w64-ucrt-x86_64-{gcc,llvm22,zlib}` |
 
-LLVM 18 or newer is required. Set `LLVM_CONFIG` to use another LLVM installation.
+LLVM 23 is required. Older LLVM versions may still build, but are not supported; set `LLVM_CONFIG`
+(for example `LLVM_CONFIG=llvm-config-18`) to select another LLVM installation.
 
 ```sh
 make cvc5

@@ -18,9 +18,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y llvm-18-dev zlib1g-dev
+        run: |
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 23
+          sudo apt-get install -y llvm-23-dev zlib1g-dev
       - if: runner.os == 'macOS'
-        run: brew list --versions llvm@18 >/dev/null || brew install llvm@18
+        run: brew list --versions llvm >/dev/null || brew install llvm
       - run: make cvc5 && make -j4 && make test
       - name: package
         run: |
@@ -51,7 +55,7 @@ jobs:
           msystem: UCRT64
           install: >-
             make unzip zip curl git openssh diffutils
-            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-llvm22 mingw-w64-ucrt-x86_64-zlib
       - run: make cvc5 && make -j4 && make test
       - name: package
         run: |
@@ -91,7 +95,7 @@ jobs:
           previous=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
           repo="https://github.com/${GH_REPO}"
           {
-            echo "Requirements: Linux needs libllvm18 and gcc; macOS needs llvm@18 (Homebrew) and the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc."
+            echo "Requirements: Linux needs libllvm23 and gcc; macOS needs llvm (Homebrew) and the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc."
             echo
             echo "## Changelog"
             if [ -n "$previous" ]; then
