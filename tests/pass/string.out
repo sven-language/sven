@@ -1,0 +1,20 @@
+create: 0 true
+append: true 5 false
+first content: true 104 111
+push: true 6 true 33
+grow: 12 true 100
+clear: 0 true
+push after clear: 1 true 120
+from: 3 true 98 false
+reserve: 100 3 true 99
+append after reserve: 6 100 true 101
+reserve smaller: 100 6 true
+clear growable: 0 true true
+from empty: 0 true true
+append empty: true 0
+push from empty: 1 true 122
+equals: true false false false
+at: 115 110
+copy_to: sven 115 110 0 0
+max create: 0 true 1000000
+max push: 1 122 true

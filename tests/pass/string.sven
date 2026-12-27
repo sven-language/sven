@@ -1,0 +1,72 @@
+import std.io;
+import std.string;
+using std::string;
+
+void main() {
+    String text = String::create(0);
+    println("create: ", text.len(), " ", text.empty());
+    bool first = text.append("hello");
+    println("append: ", first, " ", text.len(), " ", text.empty());
+    if (first) {
+        println("first content: ", text.equals("hello"), " ", text.at(0) as i64, " ", text.at(4) as i64);
+    }
+    bool second = text.push('!');
+    if (first && second) {
+        println("push: ", second, " ", text.len(), " ", text.equals("hello!"), " ", text.at(5) as i64);
+        bool third = text.append(" world");
+        if (third) {
+            println("grow: ", text.len(), " ", text.equals("hello! world"), " ", text.at(11) as i64);
+        }
+    }
+    text.clear();
+    println("clear: ", text.len(), " ", text.empty());
+    bool repush = text.push('x');
+    if (repush) {
+        println("push after clear: ", text.len(), " ", text.equals("x"), " ", text.at(0) as i64);
+    }
+    delete text.data;
+
+    String grow = String::from("abc");
+    println("from: ", grow.len(), " ", grow.equals("abc"), " ", grow.at(1) as i64, " ", grow.empty());
+    grow.reserve(100);
+    println("reserve: ", grow.data.len, " ", grow.len(), " ", grow.equals("abc"), " ", grow.at(2) as i64);
+    bool appended = grow.append("def");
+    if (appended) {
+        println("append after reserve: ", grow.len(), " ", grow.data.len, " ", grow.equals("abcdef"), " ", grow.at(4) as i64);
+    }
+    grow.reserve(2);
+    println("reserve smaller: ", grow.data.len, " ", grow.len(), " ", grow.equals("abcdef"));
+    grow.clear();
+    println("clear growable: ", grow.len(), " ", grow.empty(), " ", grow.equals(""));
+    delete grow.data;
+
+    String empty_text = String::from("");
+    println("from empty: ", empty_text.len(), " ", empty_text.empty(), " ", empty_text.equals(""));
+    bool empty_append = empty_text.append("");
+    println("append empty: ", empty_append, " ", empty_text.len());
+    bool empty_push = empty_text.push('z');
+    if (empty_push) {
+        println("push from empty: ", empty_text.len(), " ", empty_text.equals("z"), " ", empty_text.at(0) as i64);
+    }
+    delete empty_text.data;
+
+    String word = String::from("sven");
+    println("equals: ", word.equals("sven"), " ", word.equals("sven!"), " ", word.equals("sve"), " ", word.equals("svem"));
+    println("at: ", word.at(0) as i64, " ", word.at(3) as i64);
+    u8[6] bytes = [0; 6];
+    word.copy_to(bytes);
+    print("copy_to: ");
+    for (i64 i in 0..4) {
+        std::io::print_char(bytes[i]);
+    }
+    println(" ", bytes[0] as i64, " ", bytes[3] as i64, " ", bytes[4] as i64, " ", bytes[5] as i64);
+    delete word.data;
+
+    String huge = String::create(MAX_CAPACITY);
+    println("max create: ", huge.len(), " ", huge.empty(), " ", huge.data.len);
+    bool huge_push = huge.push('z');
+    if (huge_push) {
+        println("max push: ", huge.len(), " ", huge.at(0) as i64, " ", huge.equals("z"));
+    }
+    delete huge.data;
+}

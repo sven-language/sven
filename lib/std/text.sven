@@ -1,11 +1,14 @@
 namespace std::text {
     bool equals(str lhs, str rhs)
-        ensures(result ==> lhs.len == rhs.len)
+        ensures(result ==> lhs.len == rhs.len && forall(i in 0..lhs.len: lhs[i] == rhs[i]))
+        ensures(!result ==> lhs.len != rhs.len || exists(i in 0..lhs.len: lhs[i] != rhs[i]))
     {
         if (lhs.len != rhs.len) {
             return false;
         }
-        for (i64 i in 0..lhs.len) {
+        for (i64 i in 0..lhs.len)
+            invariant(forall(k in 0..i: lhs[k] == rhs[k]))
+        {
             if (lhs[i] != rhs[i]) {
                 return false;
             }
@@ -14,13 +17,272 @@ namespace std::text {
     }
 
     i64 find(str text, u8 wanted)
-        ensures(result >= -1 && result < text.len)
+        ensures(-1 <= result && result < text.len)
+        ensures(result >= 0 ==> text[result] == wanted && forall(i in 0..result: text[i] != wanted))
+        ensures(result < 0 ==> forall(i in 0..text.len: text[i] != wanted))
     {
-        for (i64 i in 0..text.len) {
+        for (i64 i in 0..text.len)
+            invariant(forall(k in 0..i: text[k] != wanted))
+        {
             if (text[i] == wanted) {
                 return i;
             }
         }
         return -1;
+    }
+
+    bool is_empty(str text)
+        ensures(result == (text.len == 0))
+    {
+        return text.len == 0;
+    }
+
+    bool is_space(u8 value)
+        ensures(result == (value == ' ' || value == '\t' || value == '\n' || value == '\r'))
+    {
+        return value == ' ' || value == '\t' || value == '\n' || value == '\r';
+    }
+
+    bool is_digit(u8 value)
+        ensures(result == ('0' <= value && value <= '9'))
+    {
+        return '0' <= value && value <= '9';
+    }
+
+    bool is_alpha(u8 value)
+        ensures(result == (('a' <= value && value <= 'z') || ('A' <= value && value <= 'Z')))
+    {
+        return ('a' <= value && value <= 'z') || ('A' <= value && value <= 'Z');
+    }
+
+    bool is_alphanumeric(u8 value)
+        ensures(result == (('0' <= value && value <= '9') || ('a' <= value && value <= 'z') || ('A' <= value && value <= 'Z')))
+    {
+        return is_digit(value) || is_alpha(value);
+    }
+
+    i64 compare(str lhs, str rhs)
+        ensures(-1 <= result && result <= 1)
+        ensures(result == 0 ==> lhs.len == rhs.len && forall(i in 0..lhs.len: lhs[i] == rhs[i]))
+        ensures(result < 0 ==> lhs.len != rhs.len || exists(i in 0..lhs.len: lhs[i] < rhs[i]))
+        ensures(result > 0 ==> lhs.len != rhs.len || exists(i in 0..lhs.len: lhs[i] > rhs[i]))
+    {
+        i64 limit = lhs.len;
+        if (rhs.len < limit) {
+            limit = rhs.len;
+        }
+        for (i64 i in 0..limit)
+            invariant(limit <= lhs.len && limit <= rhs.len)
+            invariant(forall(k in 0..i: lhs[k] == rhs[k]))
+        {
+            if (lhs[i] < rhs[i]) {
+                return -1;
+            }
+            if (lhs[i] > rhs[i]) {
+                return 1;
+            }
+        }
+        if (lhs.len < rhs.len) {
+            return -1;
+        }
+        if (lhs.len > rhs.len) {
+            return 1;
+        }
+        return 0;
+    }
+
+    bool starts_with(str text, str prefix)
+        ensures(result ==> prefix.len <= text.len && forall(i in 0..prefix.len: text[i] == prefix[i]))
+        ensures(!result ==> prefix.len > text.len || exists(i in 0..prefix.len: text[i] != prefix[i]))
+    {
+        if (prefix.len > text.len) {
+            return false;
+        }
+        for (i64 i in 0..prefix.len)
+            invariant(forall(k in 0..i: text[k] == prefix[k]))
+        {
+            if (text[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool ends_with(str text, str suffix)
+        ensures(result ==> suffix.len <= text.len && forall(i in 0..suffix.len: text[text.len - suffix.len + i] == suffix[i]))
+        ensures(!result ==> suffix.len > text.len || exists(i in 0..suffix.len: text[text.len - suffix.len + i] != suffix[i]))
+    {
+        if (suffix.len > text.len) {
+            return false;
+        }
+        i64 offset = text.len - suffix.len;
+        for (i64 i in 0..suffix.len)
+            invariant(0 <= offset && offset + suffix.len == text.len)
+            invariant(forall(k in 0..i: text[offset + k] == suffix[k]))
+        {
+            if (text[offset + i] != suffix[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    i64 find_text(str text, str needle)
+        ensures(-1 <= result && result <= text.len)
+        ensures(result >= 0 ==> result + needle.len <= text.len && forall(k in 0..needle.len: text[result + k] == needle[k]))
+        ensures(result < 0 ==> needle.len > text.len || forall(i in 0..text.len - needle.len + 1: exists(k in 0..needle.len: text[i + k] != needle[k])))
+    {
+        if (needle.len == 0) {
+            return 0;
+        }
+        if (needle.len > text.len) {
+            return -1;
+        }
+        i64 limit = text.len - needle.len + 1;
+        for (i64 i in 0..limit)
+            invariant(0 <= i && i <= limit && limit == text.len - needle.len + 1)
+            invariant(forall(p in 0..i: exists(k in 0..needle.len: text[p + k] != needle[k])))
+        {
+            i64 j = 0;
+            while (j < needle.len && text[i + j] == needle[j])
+                invariant(0 <= j && j <= needle.len)
+                invariant(forall(k in 0..j: text[i + k] == needle[k]))
+                decreases(needle.len - j)
+            {
+                j++;
+            }
+            if (j == needle.len) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    bool contains(str text, str needle)
+        ensures(result ==> needle.len <= text.len && (needle.len == 0 || exists(i in 0..text.len - needle.len + 1: forall(k in 0..needle.len: text[i + k] == needle[k]))))
+        ensures(!result ==> needle.len > text.len || (needle.len > 0 && forall(i in 0..text.len - needle.len + 1: exists(k in 0..needle.len: text[i + k] != needle[k]))))
+    {
+        return find_text(text, needle) >= 0;
+    }
+
+    bool parse_i64(str text, i64& out)
+        ensures(!result ==> out == old(out))
+    {
+        const i64 lowest = -9223372036854775808;
+        i64 index = 0;
+        bool negative = false;
+        if (index < text.len && (text[index] == '-' || text[index] == '+')) {
+            negative = text[index] == '-';
+            index++;
+        }
+        if (index == text.len) {
+            return false;
+        }
+        i64 value = 0;
+        while (index < text.len && text[index] >= '0' && text[index] <= '9')
+            invariant(0 <= index && index <= text.len)
+            invariant(value <= 0)
+            decreases(text.len - index)
+        {
+            i64 digit = (text[index] - '0') as i64;
+            if (value < (lowest + digit) / 10) {
+                return false;
+            }
+            value = value * 10 - digit;
+            index++;
+        }
+        if (index != text.len) {
+            return false;
+        }
+        if (!negative && value == lowest) {
+            return false;
+        }
+        out = negative ? value : -value;
+        return true;
+    }
+
+    bool parse_u64(str text, u64& out)
+        ensures(!result ==> out == old(out))
+    {
+        const u64 highest = 18446744073709551615;
+        i64 index = 0;
+        if (index == text.len) {
+            return false;
+        }
+        u64 value = 0;
+        while (index < text.len && text[index] >= '0' && text[index] <= '9')
+            invariant(0 <= index && index <= text.len)
+            invariant(value <= highest)
+            decreases(text.len - index)
+        {
+            u64 digit = (text[index] - '0') as u64;
+            if (value > (highest - digit) / 10) {
+                return false;
+            }
+            value = value * 10 + digit;
+            index++;
+        }
+        if (index != text.len) {
+            return false;
+        }
+        out = value;
+        return true;
+    }
+
+    str trim_left(str text)
+        ensures(result.len <= text.len)
+        ensures(forall(i in 0..text.len - result.len: text[i] == ' ' || text[i] == '\t' || text[i] == '\n' || text[i] == '\r'))
+        ensures(result.len == 0 || !(result[0] == ' ' || result[0] == '\t' || result[0] == '\n' || result[0] == '\r'))
+        ensures(forall(i in 0..result.len: result[i] == text[text.len - result.len + i]))
+    {
+        i64 start = 0;
+        while (start < text.len && (text[start] == ' ' || text[start] == '\t' || text[start] == '\n' || text[start] == '\r'))
+            invariant(0 <= start && start <= text.len)
+            invariant(forall(k in 0..start: text[k] == ' ' || text[k] == '\t' || text[k] == '\n' || text[k] == '\r'))
+            decreases(text.len - start)
+        {
+            start++;
+        }
+        return text[start..];
+    }
+
+    str trim_right(str text)
+        ensures(result.len <= text.len)
+        ensures(forall(i in result.len..text.len: text[i] == ' ' || text[i] == '\t' || text[i] == '\n' || text[i] == '\r'))
+        ensures(result.len == 0 || !(text[result.len - 1] == ' ' || text[result.len - 1] == '\t' || text[result.len - 1] == '\n' || text[result.len - 1] == '\r'))
+        ensures(forall(i in 0..result.len: result[i] == text[i]))
+    {
+        i64 end = text.len;
+        while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r'))
+            invariant(0 <= end && end <= text.len)
+            invariant(forall(k in end..text.len: text[k] == ' ' || text[k] == '\t' || text[k] == '\n' || text[k] == '\r'))
+            decreases(end)
+        {
+            end--;
+        }
+        return text[0..end];
+    }
+
+    str trim(str text)
+        ensures(result.len <= text.len)
+        ensures(result.len == 0 || (!(result[0] == ' ' || result[0] == '\t' || result[0] == '\n' || result[0] == '\r') && !(result[result.len - 1] == ' ' || result[result.len - 1] == '\t' || result[result.len - 1] == '\n' || result[result.len - 1] == '\r')))
+    {
+        i64 start = 0;
+        while (start < text.len && (text[start] == ' ' || text[start] == '\t' || text[start] == '\n' || text[start] == '\r'))
+            invariant(0 <= start && start <= text.len)
+            invariant(forall(k in 0..start: text[k] == ' ' || text[k] == '\t' || text[k] == '\n' || text[k] == '\r'))
+            decreases(text.len - start)
+        {
+            start++;
+        }
+        i64 end = text.len;
+        while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r'))
+            invariant(0 <= start && start <= end && end <= text.len)
+            invariant(forall(k in end..text.len: text[k] == ' ' || text[k] == '\t' || text[k] == '\n' || text[k] == '\r'))
+            decreases(end - start)
+        {
+            end--;
+        }
+        return text[start..end];
     }
 }

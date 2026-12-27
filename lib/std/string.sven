@@ -1,0 +1,161 @@
+namespace std::string {
+    const i64 MAX_CAPACITY = 1000000;
+
+    struct String {
+        own u8[] data;
+        i64 length;
+        invariant(0 <= length && length <= data.len);
+        invariant(data.len <= MAX_CAPACITY);
+
+        static String create(i64 capacity)
+            requires(capacity >= 0 && capacity <= MAX_CAPACITY)
+            ensures(result.length == 0 && result.data.len == capacity)
+        {
+            return String{new u8[capacity](0), 0};
+        }
+
+        static String from(str text)
+            requires(text.len <= MAX_CAPACITY)
+            ensures(result.length == text.len)
+            ensures(forall(i in 0..text.len: result.data[i] == text[i]))
+        {
+            i64 capacity = text.len > 0 ? text.len : 1;
+            own u8[] data = new u8[capacity](0);
+            for (i64 i in 0..text.len)
+                invariant(forall(k in 0..i: data[k] == text[k]))
+            {
+                data[i] = text[i];
+            }
+            return String{data, text.len};
+        }
+
+        i64 len() const
+            ensures(result == length)
+        {
+            return length;
+        }
+
+        bool empty() const
+            ensures(result == (length == 0))
+        {
+            return length == 0;
+        }
+
+        u8 at(i64 index) const
+            requires(0 <= index && index < length)
+            ensures(result == data[index])
+        {
+            return data[index];
+        }
+
+        bool equals(str text) const
+            ensures(result ==> length == text.len && forall(i in 0..length: data[i] == text[i]))
+            ensures(!result ==> length != text.len || exists(i in 0..length: data[i] != text[i]))
+        {
+            if (length != text.len) {
+                return false;
+            }
+            for (i64 i in 0..length)
+                invariant(forall(k in 0..i: data[k] == text[k]))
+            {
+                if (data[i] != text[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void clear()
+            ensures(length == 0)
+        {
+            length = 0;
+        }
+
+        void reserve(i64 capacity)
+            requires(capacity >= 0 && capacity <= MAX_CAPACITY)
+            ensures(data.len >= capacity && data.len >= old(data.len) && length == old(length))
+            ensures(forall(i in 0..length: data[i] == old(data[i])))
+        {
+            if (data.len >= capacity) {
+                return;
+            }
+            own u8[] next = new u8[capacity](0);
+            for (i64 i in 0..length)
+                invariant(forall(k in 0..i: next[k] == data[k]))
+            {
+                next[i] = data[i];
+            }
+            delete data;
+            data = next;
+        }
+
+        bool push(u8 byte)
+            ensures(result == (old(length) < MAX_CAPACITY))
+            ensures(result ==> length == old(length) + 1)
+            ensures(!result ==> length == old(length))
+            ensures(result ==> data[old(length)] == byte)
+            ensures(forall(i in 0..old(length): data[i] == old(data[i])))
+        {
+            if (length == MAX_CAPACITY) {
+                return false;
+            }
+            if (length == data.len) {
+                i64 capacity = data.len * 2;
+                if (capacity <= length) {
+                    capacity = length + 1;
+                }
+                if (capacity > MAX_CAPACITY) {
+                    capacity = MAX_CAPACITY;
+                }
+                reserve(capacity);
+            }
+            data[length] = byte;
+            length++;
+            return true;
+        }
+
+        bool append(str text)
+            requires(text.len <= MAX_CAPACITY)
+            ensures(result == (old(length) + text.len <= MAX_CAPACITY))
+            ensures(result ==> length == old(length) + text.len)
+            ensures(!result ==> length == old(length))
+            ensures(result ==> forall(i in 0..text.len: data[old(length) + i] == text[i]))
+        {
+            if (text.len > MAX_CAPACITY - length) {
+                return false;
+            }
+            i64 needed = length + text.len;
+            if (needed > data.len) {
+                i64 capacity = data.len * 2;
+                if (capacity < needed) {
+                    capacity = needed;
+                }
+                if (capacity > MAX_CAPACITY) {
+                    capacity = MAX_CAPACITY;
+                }
+                reserve(capacity);
+            }
+            i64 offset = length;
+            for (i64 i in 0..text.len)
+                invariant(length == offset + i)
+                invariant(offset + text.len <= data.len)
+                invariant(forall(k in 0..i: data[offset + k] == text[k]))
+            {
+                data[length] = text[i];
+                length++;
+            }
+            return true;
+        }
+
+        void copy_to(u8[] out) const
+            requires(out.len >= length)
+            ensures(forall(i in 0..length: out[i] == data[i]))
+        {
+            for (i64 i in 0..length)
+                invariant(forall(k in 0..i: out[k] == data[k]))
+            {
+                out[i] = data[i];
+            }
+        }
+    }
+}

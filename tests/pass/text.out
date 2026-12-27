@@ -1,0 +1,33 @@
+equals: true false false true
+compare: -1 0 -1 1 -1 -1
+find byte: 2 -1 -1
+find text: 6 1 0 -1 0 -1
+contains: true false true true false false
+prefix suffix: true false true true false true
+empty: true false
+classes: true true true true false true true false false true true false true true false
+trim left: [left  ] 6
+trim right: [  right] 7
+trim: [both] 4 [plain] 5 [] 0 [] 0
+trim edge: [x] 1 [] 0
+i64 42: true 42
+i64 +42: true 42
+i64 -42: true -42
+i64 zeros: true 42
+i64 max: true 9223372036854775807
+i64 min: true -9223372036854775808
+i64 overflow high: false 777
+i64 overflow low: false 777
+i64 empty: false 777
+i64 sign only: false 777
+i64 leading space: false 777
+i64 trailing space: false 777
+i64 junk: false 777
+u64 0: true 0
+u64 zeros: true 12
+u64 max: true 18446744073709551615
+u64 overflow: false 555
+u64 negative: false 555
+u64 plus: false 555
+u64 empty: false 555
+u64 junk: false 555

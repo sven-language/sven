@@ -104,9 +104,34 @@ void main() {
 - Heap: `own T*`, `own T*?`, `own T[]`, `new`, `delete`, `take`.
 - Contracts: `requires`, `ensures`, `result`, `old()`, `==>`, `invariant`, `decreases`, `diverges`, `forall`, `exists`, `assert`.
 - Modules: `import "file.sven";`, `import std.math;`, `import library.module;`, `pub import`, `namespace`, `using`, `private`. An import is not passed on unless it is `pub`.
-- Standard library: `std.io`, `std.math`, `std.text`, `std.slice`.
+- Standard library: `std.io`, `std.math`, `std.text`, `std.string`, `std.slice`.
 
 Functions are checked one at a time: a caller knows only what `ensures` says.
+
+## Text and strings
+
+`std.text` works on `str`: `equals`, `compare`, `find` (byte), `find_text` (substring), `contains`,
+`starts_with`, `ends_with`, `trim_left`, `trim_right`, `trim`, `is_empty`, ASCII predicates `is_space`, `is_digit`,
+`is_alpha`, `is_alphanumeric`, and strict decimal parsers `parse_i64` and `parse_u64`. `parse_i64` accepts an optional
+`+` or `-`; `parse_u64` accepts digits only. Both reject whitespace, trailing input, and overflow, and leave `out`
+unchanged when they return `false`.
+
+`std.string` provides a growable `String` buffer with `create`, `from`, `reserve`, `len`, `empty`, `at`, `clear`,
+`push`, `append`, `equals`, and `copy_to`. `String` is limited to `std::string::MAX_CAPACITY` (1000000) bytes; its
+`data` field is owned and must be released with `delete`.
+
+```cpp
+import std.text;
+import std.string;
+using std::string;
+
+void main() {
+    String name = String::from(std::text::trim("  sven  "));
+    name.append("!");
+    println(name.len());
+    delete name.data;
+}
+```
 
 ## Generics
 
