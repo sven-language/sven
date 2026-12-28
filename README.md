@@ -9,7 +9,7 @@ No runtime safety checks are generated; a failed allocation traps. Proofs use cv
 
 ## Build
 
-Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64, MSYS2). `make cvc5` downloads the
+Linux (x86-64, arm64), macOS (Apple silicon) and Windows (x86-64, MSYS2). `make cvc5` downloads the
 solver for the current system. Libraries also need `git`, `curl`, `tar` and `ssh-keygen`.
 
 | System | Packages |
