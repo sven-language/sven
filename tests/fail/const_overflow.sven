@@ -1,0 +1,3 @@
+// error: integer overflow in constant expression
+const u64 A = 4294967296 * 4294967296 * 4294967296 * 4294967296;
+void main() { println(A); assert(A == 0); }

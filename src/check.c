@@ -219,30 +219,6 @@ static __int128 literal_value(Expr *e) {
     return e->int_value;
 }
 
-static bool const_eval(Expr *e, __int128 *out) {
-    __int128 a, b;
-    if (e->kind == EX_INT) { *out = literal_value(e); return true; }
-    if (e->kind == EX_BOOL) { *out = e->int_value; return true; }
-    if (e->kind == EX_UNARY && const_eval(e->lhs, &a)) {
-        *out = e->op == OP_NEG ? -a : e->op == OP_NOT ? !a : ~a;
-        return true;
-    }
-    if (e->kind != EX_BINARY || !const_eval(e->lhs, &a) || !const_eval(e->rhs, &b)) return false;
-    switch (e->op) {
-    case OP_ADD: *out = a + b; return true;
-    case OP_SUB: *out = a - b; return true;
-    case OP_MUL: *out = a * b; return true;
-    case OP_DIV: if (!b) return false; *out = a / b; return true;
-    case OP_REM: if (!b) return false; *out = a % b; return true;
-    case OP_SHL: if (b < 0 || b > 63) return false; *out = a << b; return true;
-    case OP_SHR: if (b < 0 || b > 63) return false; *out = a >> b; return true;
-    case OP_AND: *out = a & b; return true;
-    case OP_OR: *out = a | b; return true;
-    case OP_XOR: *out = a ^ b; return true;
-    default: return false;
-    }
-}
-
 static bool fits(__int128 value, Type *type) {
     __int128 one = 1;
     __int128 max = (one << (type->bits - type->is_signed)) - 1;
@@ -250,10 +226,115 @@ static bool fits(__int128 value, Type *type) {
     return value >= min && value <= max;
 }
 
+typedef enum {
+    CONST_OK,
+    CONST_NOT_CONSTANT,
+    CONST_OVERFLOW,
+    CONST_DIVISION_BY_ZERO,
+    CONST_BAD_SHIFT
+} ConstStatus;
+
+static ConstStatus const_int(Expr *e, __int128 value, __int128 *out) {
+    if (e->type && e->type->kind == TY_INT && !fits(value, e->type)) return CONST_OVERFLOW;
+    *out = value;
+    return CONST_OK;
+}
+
+static ConstStatus const_eval(Expr *e, __int128 *out) {
+    __int128 a, b;
+    ConstStatus status;
+    if (e->kind == EX_INT) {
+        *out = literal_value(e);
+        return CONST_OK;
+    }
+    if (e->kind == EX_BOOL) {
+        *out = e->int_value;
+        return CONST_OK;
+    }
+    if (e->kind == EX_UNARY) {
+        status = const_eval(e->lhs, &a);
+        if (status != CONST_OK) return status;
+        if (e->op == OP_NEG) {
+            if (__builtin_sub_overflow((__int128)0, a, out)) return CONST_OVERFLOW;
+            return const_int(e, *out, out);
+        }
+        if (e->op == OP_NOT) {
+            *out = !a;
+            return CONST_OK;
+        }
+        if (e->op == OP_BNOT) {
+            if (e->type && e->type->kind == TY_INT && !e->type->is_signed)
+                return const_int(e, (~a) & (((__int128)1 << e->type->bits) - 1), out);
+            return const_int(e, ~a, out);
+        }
+        return CONST_NOT_CONSTANT;
+    }
+    if (e->kind != EX_BINARY) return CONST_NOT_CONSTANT;
+    status = const_eval(e->lhs, &a);
+    if (status != CONST_OK) return status;
+    status = const_eval(e->rhs, &b);
+    if (status != CONST_OK) return status;
+    switch (e->op) {
+    case OP_ADD:
+        if (__builtin_add_overflow(a, b, out)) return CONST_OVERFLOW;
+        break;
+    case OP_SUB:
+        if (__builtin_sub_overflow(a, b, out)) return CONST_OVERFLOW;
+        break;
+    case OP_MUL:
+        if (__builtin_mul_overflow(a, b, out)) return CONST_OVERFLOW;
+        break;
+    case OP_DIV:
+    case OP_REM: {
+        if (!b) return CONST_DIVISION_BY_ZERO;
+        if (e->type && e->type->kind == TY_INT && e->type->is_signed) {
+            __int128 min = -((__int128)1 << (e->type->bits - 1));
+            if (a == min && b == -1) return CONST_OVERFLOW;
+        }
+        *out = e->op == OP_DIV ? a / b : a % b;
+        break;
+    }
+    case OP_SHL:
+    case OP_SHR:
+        if (!e->type || e->type->kind != TY_INT) return CONST_NOT_CONSTANT;
+        if (b < 0 || b >= e->type->bits) return CONST_BAD_SHIFT;
+        if (e->op == OP_SHL) {
+            __int128 factor = (__int128)1 << (int)b;
+            if (__builtin_mul_overflow(a, factor, out)) return CONST_OVERFLOW;
+        } else {
+            *out = a >> (int)b;
+        }
+        break;
+    case OP_AND: *out = a & b; break;
+    case OP_OR: *out = a | b; break;
+    case OP_XOR: *out = a ^ b; break;
+    default: return CONST_NOT_CONSTANT;
+    }
+    return const_int(e, *out, out);
+}
+
+static bool const_diagnose(ConstStatus status, Loc loc) {
+    if (status == CONST_OVERFLOW) {
+        diag_error(loc, "type", "integer overflow in constant expression");
+        return true;
+    }
+    if (status == CONST_DIVISION_BY_ZERO) {
+        diag_error(loc, "type", "division by zero in constant expression");
+        return true;
+    }
+    if (status == CONST_BAD_SHIFT) {
+        diag_error(loc, "type", "shift amount out of range in constant expression");
+        return true;
+    }
+    return false;
+}
+
 static uint64_t array_length(Ctx *ctx, Expr *e) {
     __int128 value = 0;
     check_expr(ctx, e, &t_i64);
-    if (!const_eval(e, &value) || value <= 0 || value > 1 << 24) {
+    ConstStatus status = const_eval(e, &value);
+    if (const_diagnose(status, e->loc)) return 1;
+    if (status != CONST_OK || value <= 0 || value > 1 << 24) {
         diag_error(e->loc, "type", "array length must be a constant between 1 and 16777216");
         return 1;
     }
@@ -453,12 +534,17 @@ static void resolve_const(Ctx *ctx, Decl *decl) {
     check_expr(&inner, decl->value, type);
     if (type->kind != TY_INT && type->kind != TY_BOOL)
         diag_error(decl->loc, "type", "constants must be integers or booleans");
-    else if (!const_eval(decl->value, &value))
-        diag_error(decl->loc, "type", "'%s' is not a constant expression", decl->name);
-    else if (type->kind == TY_INT && !fits(value, type))
-        diag_error(decl->loc, "type", "constant '%s' does not fit in %s", decl->name, type_name(type));
-    else if (type->refine)
-        diag_error(decl->loc, "type", "constants cannot have refined types");
+    else {
+        ConstStatus status = const_eval(decl->value, &value);
+        if (status == CONST_NOT_CONSTANT)
+            diag_error(decl->loc, "type", "'%s' is not a constant expression", decl->name);
+        else if (!const_diagnose(status, decl->loc)) {
+            if (type->kind == TY_INT && !fits(value, type))
+                diag_error(decl->loc, "type", "constant '%s' does not fit in %s", decl->name, type_name(type));
+            else if (type->refine)
+                diag_error(decl->loc, "type", "constants cannot have refined types");
+        }
+    }
     decl->const_value = (int64_t)value;
     decl->type = type;
     decl->state = 2;
@@ -1440,7 +1526,9 @@ static void check_match(Ctx *ctx, Stmt *s) {
         } else {
             __int128 value = 0;
             coerce(ctx, arm->pattern, unrefined(type));
-            if (!const_eval(arm->pattern, &value)) diag_error(arm->loc, "type", "pattern must be a constant");
+            ConstStatus status = const_eval(arm->pattern, &value);
+            if (status == CONST_NOT_CONSTANT) diag_error(arm->loc, "type", "pattern must be a constant");
+            else const_diagnose(status, arm->loc);
             arm->value = (int64_t)value;
         }
         for (int j = 0; j < i && !arm->wildcard; j++) {
@@ -1620,8 +1708,9 @@ static void resolve_enum(Ctx *ctx, EnumDecl *ed) {
         Variant *variant = ed->variants.items[i];
         if (variant->value_expr) {
             check_expr(ctx, variant->value_expr, &t_i32);
-            if (!const_eval(variant->value_expr, &next))
-                diag_error(variant->loc, "type", "enum value must be a constant");
+            ConstStatus status = const_eval(variant->value_expr, &next);
+            if (status == CONST_NOT_CONSTANT) diag_error(variant->loc, "type", "enum value must be a constant");
+            else const_diagnose(status, variant->loc);
         }
         if (next < INT32_MIN || next > INT32_MAX) diag_error(variant->loc, "type", "enum value out of range");
         variant->value = (int64_t)next++;

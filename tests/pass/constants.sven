@@ -1,0 +1,15 @@
+const u64 U64_MAX = 18446744073709551615;
+const i64 I64_MIN = -9223372036854775808;
+const i64 I64_MAX = 9223372036854775807;
+const u64 HIGH_BIT = 1 << 63;
+const u64 PRODUCT = 4294967295 * 4294967295;
+const i64 QUOTIENT = -9223372036854775808 / 2;
+const i64 REMAINDER = -7 % 2;
+const i64 SHIFTED = -8 >> 2;
+const u64 MASKED = ~0;
+
+void main() {
+    println(U64_MAX, " ", I64_MIN, " ", I64_MAX);
+    println(HIGH_BIT, " ", PRODUCT);
+    println(QUOTIENT, " ", REMAINDER, " ", SHIFTED, " ", MASKED);
+}
