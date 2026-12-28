@@ -330,6 +330,20 @@ static void gen_print(Expr *e) {
     call_named("printf", int_type(32), &first, 1, true, args, count);
 }
 
+// A str is a slice and need not end in a zero byte, so C receives a terminated copy.
+static LLVMValueRef c_string(LLVMValueRef view) {
+    LLVMValueRef data = LLVMBuildExtractValue(builder, view, 0, "");
+    LLVMValueRef len = LLVMBuildExtractValue(builder, view, 1, "");
+    LLVMValueRef copy = checked_alloc(LLVMBuildAdd(builder, len, const_i64(1), ""), const_i64(1));
+    LLVMBuildMemCpy(builder, copy, 1, data, 1, len);
+    return copy;
+}
+
+static void release_memory(LLVMValueRef memory) {
+    LLVMTypeRef param = ptr_type();
+    call_named("free", LLVMVoidTypeInContext(context), &param, 1, false, &memory, 1);
+}
+
 static LLVMValueRef gen_call(Expr *e, LLVMValueRef dest) {
     Func *func = e->func;
     LLVMValueRef *args = xalloc(sizeof *args * (func->params.len + 2));
@@ -345,10 +359,20 @@ static LLVMValueRef gen_call(Expr *e, LLVMValueRef dest) {
         else if (arg->kind == EX_NULL) value = LLVMConstNull(ptr_type());
         else if (type_is_aggregate(param->type)) value = temporary(arg);
         else value = gen_value(arg);
-        if (func->is_extern && param->type->kind == TY_STR) value = LLVMBuildExtractValue(builder, value, 0, "");
         args[count++] = value;
     }
+    LLVMValueRef *copies = xalloc(sizeof *copies * (func->params.len + 1));
+    int ncopies = 0;
+    // Copy only after every argument is evaluated, so C sees their effects on the text.
+    for (int i = 0; func->is_extern && i < func->params.len; i++) {
+        if (((Var *)func->params.items[i])->type->kind != TY_STR) continue;
+        LLVMValueRef *value = &args[i + sret];
+        // Literals are already terminated and live as long as the program.
+        if (((Expr *)e->args.items[i])->kind == EX_STR) *value = LLVMBuildExtractValue(builder, *value, 0, "");
+        else *value = copies[ncopies++] = c_string(*value);
+    }
     LLVMValueRef result = LLVMBuildCall2(builder, LLVMGlobalGetValueType(func->llvm), func->llvm, args, count, "");
+    for (int i = 0; i < ncopies; i++) release_memory(copies[i]);
     return sret ? args[0] : result;
 }
 
@@ -621,8 +645,7 @@ static void gen_stmt(Stmt *s) {
     case ST_DELETE: {
         LLVMValueRef value = gen_value(s->expr);
         if (s->expr->type->kind == TY_OWNSLICE) value = LLVMBuildExtractValue(builder, value, 0, "");
-        LLVMTypeRef param = ptr_type();
-        call_named("free", LLVMVoidTypeInContext(context), &param, 1, false, &value, 1);
+        release_memory(value);
         break;
     }
     case ST_ASSERT:

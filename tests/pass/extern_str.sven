@@ -1,0 +1,16 @@
+import std.text;
+
+extern i32 puts(str s);
+extern i64 strlen(str s);
+extern i32 strcmp(str a, str b);
+
+void main() {
+    str t = std::text::trim("abc   ");
+    puts(t);
+    puts("  secret  TAIL"[2..8]);
+    println(strlen(t), " ", strlen(t[0..0]), " ", strlen("literal"));
+    println(strcmp(t, "abc") == 0, " ", strcmp("abcdef"[0..3], "abcxyz"[0..3]) == 0);
+    for (i64 i in 0..3) {
+        puts("abc"[0..i + 1]);
+    }
+}

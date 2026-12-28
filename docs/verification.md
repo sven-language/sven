@@ -53,6 +53,8 @@ A failed goal is a proof error with a counterexample when the solver can produce
 
 `extern` functions have no verified body. Their declarations are restricted to scalar or `str` parameters and scalar or `void` returns; runtime symbols `main`, `printf`, `calloc`, `free`, `abort`, `memmove`, and `memcpy` are reserved. Packaged libraries can declare foreign calls only with permission in `sven.toml` (`[allow]`), cannot attach postconditions or refined return types to externs, and must be audited with `sven audit`; the standard library `std::io` externs are trusted.
 
+A `str` argument reaches C as a pointer to a zero-terminated string. A string literal is passed directly; any other `str` is copied for the duration of the call and freed when it returns, so C must not keep or modify the pointer. C still stops at the first zero byte inside the text.
+
 ## Separation logic and predicates
 
 ```sven
