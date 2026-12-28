@@ -121,10 +121,18 @@ Raw pointers (`T*`, `T*?`) do not carry automatic ownership. Their memory is des
 
 ### References and borrows
 
-`T&`, `const T&`, and `T&?` are allowed only as function parameters. Passing an lvalue to a reference parameter borrows it; there is no address-of operator in source syntax.
+`T&` and `const T&` are non-null mutable and read-only borrows. They may be function parameters or local aliases initialized from an existing variable, field, or element:
 
-- `T&` is a non-null mutable borrow; the argument must be a mutable lvalue and is borrowed exclusively for the call.
-- `const T&` is a non-null read-only borrow.
-- `T&?` is nullable and accepts `null`; null must be excluded before dereferencing fields.
+```sven
+i64& balance = account.balance;
+balance += 5;
+const i64& view = data[2];
+```
 
-While a value is mutably borrowed it cannot be reassigned, moved, or borrowed again. While shared-borrowed it cannot be mutated or moved. References and slices cannot be stored in fields, returned from functions, or declared as locals; assignment to a borrow itself is rejected. A reference cannot point at an owned pointer, owned slice, slice, or `void`.
+There is no address-of operator in source syntax; passing a place to a reference parameter or initializing a local reference borrows it.
+
+- A mutable borrow requires a mutable place and is exclusive.
+- `const T&` borrows read-only; multiple shared borrows are allowed.
+- `T&?` and `const T&?` are nullable references and are allowed only as function parameters. They accept `null`; null must be excluded before dereferencing fields.
+
+While a value is mutably borrowed it cannot be reassigned, moved, or borrowed again. While shared-borrowed it cannot be mutated or moved. References and slices cannot be stored in fields or returned from functions, and a nullable reference cannot be a local variable; assigning to a borrow itself is rejected. A reference cannot point at an owned pointer, owned slice, slice, or `void`, nor into a `*` cell.
