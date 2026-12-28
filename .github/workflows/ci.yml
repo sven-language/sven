@@ -55,7 +55,7 @@ jobs:
           msystem: UCRT64
           install: >-
             make unzip zip curl git openssh diffutils
-            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-llvm22 mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-zlib
       - run: make cvc5 && make -j4 && make test
       - name: package
         run: |

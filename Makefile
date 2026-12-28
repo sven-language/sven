@@ -20,9 +20,7 @@ CVC5_OS := Linux
 endif
 CVC5_PACKAGE := cvc5-$(CVC5_OS)-$(ARCH)-$(CVC5_FLAVOR)
 LLVM_CONFIG ?= $(firstword $(shell command -v llvm-config-23 /opt/homebrew/opt/llvm/bin/llvm-config \
-               /usr/local/opt/llvm/bin/llvm-config llvm-config 2>/dev/null) \
-               $(wildcard /ucrt64/opt/llvm22/bin/llvm-config.exe /ucrt64/opt/llvm22/bin/llvm-config \
-                          /mingw64/opt/llvm22/bin/llvm-config.exe /mingw64/opt/llvm22/bin/llvm-config))
+               /usr/local/opt/llvm/bin/llvm-config llvm-config 2>/dev/null))
 CVC5_VERSION := 1.5.0
 CVC5 ?= $(if $(wildcard third_party/cvc5),third_party/cvc5,/opt/cvc5)
 PREFIX ?= /usr/local
