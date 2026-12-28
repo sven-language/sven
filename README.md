@@ -1,4 +1,4 @@
-# Sven 0.1.2
+# Sven 0.1.3
 
 A compiled language with C++-like syntax where safety is proven before the program is built.
 
