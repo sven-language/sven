@@ -279,6 +279,12 @@ i64 position = binary_search(data, 4);
 counterexample; an `unknown` result from the solver is an error, never a proof. `--emit-smt <file>` writes each goal
 as an SMT-LIB2 query with its assumptions and negated goal, ready for cvc5 or another solver.
 
+`sven verify`, `sven build` and `sven compile` cache proven obligations and compiled functions under `.sven/cache`
+(or a temporary directory for a single file). Editing one function rechecks and recompiles only the affected
+functions; `sven clean` removes the cache. `--explain` and `--emit-smt` bypass the verification cache so diagnostics
+and queries show every goal. Contract failures, assertions and invariants include their source expression, a
+compound `&&` condition names the failing clause, and counterexamples list live permissions and struct fields.
+
 ## Libraries
 
 There is no central registry. A library is a GitHub repository with `sven.toml`, `lib.sven` (or `src/lib.sven`) and everything inside `namespace <repository name>`.
