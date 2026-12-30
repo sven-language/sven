@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SVEN_VERSION "0.1.3"
+#define SVEN_VERSION "0.1.4"
 
 typedef struct {
     void **items;
