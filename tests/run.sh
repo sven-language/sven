@@ -86,7 +86,8 @@ if ! "$sven" verify "$work/incremental.sven" >"$work/log" 2>&1 ||
     ! grep -q "(0 checked, 3 cached)" "$work/log"; then
     report incremental-verify
 fi
-sed -i 's/return x + 2;/return x + 2 + 0;/' "$work/incremental.sven"
+sed 's/return x + 2;/return x + 2 + 0;/' "$work/incremental.sven" > "$work/incremental.tmp" &&
+    mv "$work/incremental.tmp" "$work/incremental.sven"
 if ! "$sven" verify "$work/incremental.sven" >"$work/log" 2>&1 ||
     ! grep -q "(1 checked, 2 cached)" "$work/log"; then
     report incremental-verify-change
@@ -103,7 +104,8 @@ if ! "$sven" compile "$work/incremental.sven" -o "$work/incremental" >"$work/log
     ! grep -q "compiled: 0 of 3 functions (3 cached)" "$work/log"; then
     report incremental-compile-cached
 fi
-sed -i 's/return x + 2 + 0;/return x + 2;/' "$work/incremental.sven"
+sed 's/return x + 2 + 0;/return x + 2;/' "$work/incremental.sven" > "$work/incremental.tmp" &&
+    mv "$work/incremental.tmp" "$work/incremental.sven"
 if ! "$sven" compile "$work/incremental.sven" -o "$work/incremental" >"$work/log" 2>&1 ||
     ! grep -q "compiled: 1 of 3 functions (2 cached)" "$work/log" ||
     ! "$work/incremental" >"$work/log" 2>&1 || ! grep -q '^10$' "$work/log"; then
