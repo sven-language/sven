@@ -524,10 +524,12 @@ static SVal *call(Verifier *v, Expr *e) {
 
     SVal **vars = v->st->vars, **frame = xalloc(sizeof *frame * (func->nvars + 1));
     State *saved_old = v->old;
+    Func *saved_frame = v->frame;
     int nvars = v->st->nvars;
     for (int i = 0; i < count; i++) frame[i] = args[i];
     v->st->vars = frame;
     v->st->nvars = func->nvars;
+    v->frame = func;
     unfold_olds(v, func);
     v->old = state_clone(v->st);
     bool recursive = func->component && func->component == v->func->component && !v->func->diverges;
@@ -583,6 +585,7 @@ static SVal *call(Verifier *v, Expr *e) {
     v->st->vars = vars;
     v->st->nvars = nvars;
     v->old = saved_old;
+    v->frame = saved_frame;
     for (int i = 0; i < count; i++) {
         Var *param = func->params.items[i];
         Expr *arg = e->args.items[i];
@@ -593,8 +596,9 @@ static SVal *call(Verifier *v, Expr *e) {
     return result;
 }
 
-static SVal *old_value(Verifier *v, Expr *e) {
+static SVal *eval_old(Verifier *v, Expr *e) {
     State *st = v->st, *old = v->old, saved = *st;
+    if (!old) return eval(v, e);
     Chunk **view = v->view;
     v->view = NULL;
     st->vars = old->vars;
@@ -605,10 +609,13 @@ static SVal *old_value(Verifier *v, Expr *e) {
     st->chunks = old->chunks;
     st->nchunks = old->nchunks;
     st->chunks_cap = old->chunks_cap;
-    SVal *value = eval(v, e->lhs);
+    SVal *value = eval(v, e);
     old->heap = st->heap;
     old->nheap = st->nheap;
     old->heap_cap = st->heap_cap;
+    old->chunks = st->chunks;
+    old->nchunks = st->nchunks;
+    old->chunks_cap = st->chunks_cap;
     st->vars = saved.vars;
     st->nvars = saved.nvars;
     st->heap = saved.heap;
@@ -619,6 +626,15 @@ static SVal *old_value(Verifier *v, Expr *e) {
     st->chunks_cap = saved.chunks_cap;
     v->view = view;
     return value;
+}
+
+static SVal *old_value(Verifier *v, Expr *e) { return eval_old(v, e->lhs); }
+
+Term old_term(Verifier *v, Expr *e) {
+    v->spec++;
+    Term term = eval_old(v, e)->term;
+    v->spec--;
+    return term;
 }
 
 static SVal *quantifier(Verifier *v, Expr *e) {
@@ -1103,7 +1119,7 @@ static void exec(Verifier *v, Stmt *s) {
         break;
     }
     case ST_ASSERT:
-        prove(v, spec_term(v, s->expr), s->loc, "refinement", s->expr, "assertion may fail");
+        prove_condition(v, s->expr, s->loc, "assertion may fail");
         break;
     case ST_FOLD:
     case ST_UNFOLD: fold_predicate(v, s->expr, s->kind == ST_UNFOLD); break;
@@ -1127,6 +1143,7 @@ static State *new_state(int nvars) {
 static void run_function(Verifier *v, Func *func) {
     v->st = new_state(func->nvars);
     v->func = func;
+    v->frame = func;
     v->scope = (Vec){0};
     v->loop = NULL;
     v->loc = func->loc;
@@ -1208,39 +1225,69 @@ static void check_contract(Verifier *v, Func *func) {
         diag_error(func->loc, "security", "contract of extern '%s' is contradictory", func->name);
 }
 
-static void check_satisfiable(Verifier *v, Type *type, Loc loc, const char *kind, const char *name) {
+static bool check_satisfiable(Verifier *v, Type *type, Loc loc, const char *kind, const char *name) {
     v->st = new_state(0);
     sv_fresh(v, type, name);
-    if (solver_quick(v->st->facts, v->st->nfacts, term_bool(false)))
-        diag_warning(loc, "%s '%s' is contradictory", kind, name);
+    bool contradicted = solver_quick(v->st->facts, v->st->nfacts, term_bool(false));
+    if (contradicted) diag_warning(loc, "%s '%s' is contradictory", kind, name);
+    return contradicted;
 }
 
-bool verify_program(Program *program, int *refinement_proofs, int *separation_proofs) {
+static bool cache_probably_enabled(const VerifyCache *cache) {
+    return cache && cache->directory && cache->env_hash;
+}
+
+bool verify_program(Program *program, int *refinement_proofs, int *separation_proofs, VerifyCache *cache) {
     solver_init();
     Verifier v = {0};
+    int errors_before = diag_errors;
     for (int i = 0; i < program->structs.len; i++) {
         StructDecl *sd = program->structs.items[i];
         diag_note = sd->note;
-        if (sd->invariants.len) check_satisfiable(&v, sd->type, sd->loc, "invariant of struct", sd->name);
+        if (!sd->invariants.len) continue;
+        char *key = cache_probably_enabled(cache) ? cache_named_key(cache->env_hash, "struct", sd->name) : NULL;
+        int cached_r = 0, cached_s = 0;
+        if (key && cache_verify_load(cache->directory, key, &cached_r, &cached_s)) continue;
+        bool contradicted = check_satisfiable(&v, sd->type, sd->loc, "invariant of struct", sd->name);
+        if (key && !contradicted) cache_verify_save(cache->directory, key, 0, 0);
     }
     diag_note = NULL;
     for (int i = 0; i < program->decls.len; i++) {
         Decl *decl = program->decls.items[i];
-        if (decl->kind == DECL_ALIAS && decl->type->refine)
-            check_satisfiable(&v, decl->type, decl->loc, "refinement of type", decl->name);
+        if (decl->kind != DECL_ALIAS || !decl->type->refine) continue;
+        char *key = cache_probably_enabled(cache) ? cache_named_key(cache->env_hash, "alias", decl->full_name) : NULL;
+        int cached_r = 0, cached_s = 0;
+        if (key && cache_verify_load(cache->directory, key, &cached_r, &cached_s)) continue;
+        bool contradicted = check_satisfiable(&v, decl->type, decl->loc, "refinement of type", decl->name);
+        if (key && !contradicted) cache_verify_save(cache->directory, key, 0, 0);
     }
     for (int i = 0; i < program->funcs.len; i++) {
         Func *func = program->funcs.items[i];
         diag_note = func->note;
-        if (func->is_predicate) {
-            v.st = new_state(0);
-            v.func = func;
-            check_predicate(&v, func);
-        } else if (func->is_extern) check_contract(&v, func);
+        const char *kind = func->is_predicate ? "predicate" : func->is_extern ? "extern" : "function";
+        char *key = cache_probably_enabled(cache) ? cache_verify_key(cache->env_hash, kind, func) : NULL;
+        int cached_r = 0, cached_s = 0;
+        if (key && cache_verify_load(cache->directory, key, &cached_r, &cached_s)) {
+            v.refinement_proofs += cached_r;
+            v.separation_proofs += cached_s;
+            if (!func->is_predicate && !func->is_extern && cache) cache->cached_functions++;
+            continue;
+        }
+        int refinement = v.refinement_proofs, separation = v.separation_proofs;
+        int errors = diag_errors;
+        v.st = new_state(0);
+        v.func = func;
+        v.frame = func;
+        if (func->is_predicate) check_predicate(&v, func);
+        else if (func->is_extern) check_contract(&v, func);
         else verify_function(&v, func);
+        if (!func->is_predicate && !func->is_extern && cache) cache->checked_functions++;
+        if (key && diag_errors == errors)
+            cache_verify_save(cache->directory, key, v.refinement_proofs - refinement,
+                              v.separation_proofs - separation);
     }
     diag_note = NULL;
     *refinement_proofs = v.refinement_proofs;
     *separation_proofs = v.separation_proofs;
-    return !diag_errors;
+    return diag_errors == errors_before;
 }

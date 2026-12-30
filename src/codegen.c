@@ -691,8 +691,6 @@ static void declare(Func *func) {
         if (func->is_extern) {
             add_extension(fun, LLVMAttributeReturnIndex, func->ret);
             for (int i = 0; i < func->params.len; i++) add_extension(fun, i + 1, ((Var *)func->params.items[i])->type);
-        } else if (!is_main) {
-            LLVMSetLinkage(fun, LLVMInternalLinkage);
         }
     }
     func->llvm = fun;
@@ -725,48 +723,94 @@ static void define(Func *func) {
     else LLVMBuildUnreachable(builder);
 }
 
-void codegen(Program *program, const char *object_path, const char *llvm_path, bool release) {
+struct CodegenSession {
+    char *triple;
+    LLVMTargetMachineRef machine;
+    bool release;
+};
+
+CodegenSession *codegen_session_new(bool release) {
     LLVMInitializeNativeTarget();
     LLVMInitializeNativeAsmPrinter();
+    CodegenSession *session = xalloc(sizeof *session);
+    session->triple = LLVMGetDefaultTargetTriple();
+    LLVMTargetRef target;
+    char *error = NULL;
+    if (LLVMGetTargetFromTriple(session->triple, &target, &error)) fatal("%s", error);
+    session->machine = LLVMCreateTargetMachine(
+        target, session->triple, "generic", "", release ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelNone, LLVMRelocPIC,
+        LLVMCodeModelDefault);
+    session->release = release;
+    return session;
+}
+
+void codegen_session_free(CodegenSession *session) {
+    LLVMTargetMachineRef machine = session->machine;
+    char *triple = session->triple;
+    LLVMDisposeTargetMachine(machine);
+    LLVMDisposeMessage(triple);
+    free(session);
+}
+
+static void begin_module(CodegenSession *session) {
     context = LLVMContextCreate();
     module = LLVMModuleCreateWithNameInContext("sven", context);
     builder = LLVMCreateBuilderInContext(context);
     allocas = LLVMCreateBuilderInContext(context);
-
-    char *triple = LLVMGetDefaultTargetTriple(), *error = NULL;
-    LLVMTargetRef target;
-    if (LLVMGetTargetFromTriple(triple, &target, &error)) fatal("%s", error);
-    LLVMTargetMachineRef machine = LLVMCreateTargetMachine(
-        target, triple, "generic", "", release ? LLVMCodeGenLevelDefault : LLVMCodeGenLevelNone, LLVMRelocPIC,
-        LLVMCodeModelDefault);
-    layout = LLVMCreateTargetDataLayout(machine);
-    LLVMSetTarget(module, triple);
+    layout = LLVMCreateTargetDataLayout(session->machine);
+    LLVMSetTarget(module, session->triple);
     LLVMSetModuleDataLayout(module, layout);
+}
 
-    for (int i = 0; i < program->funcs.len; i++)
-        if (!((Func *)program->funcs.items[i])->is_predicate) declare(program->funcs.items[i]);
-    for (int i = 0; i < program->funcs.len; i++) {
-        Func *func = program->funcs.items[i];
-        if (!func->is_extern && !func->is_predicate) define(func);
-    }
-    if (LLVMVerifyModule(module, LLVMReturnStatusAction, &error)) fatal("internal: invalid LLVM IR: %s", error);
-    LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
-    LLVMErrorRef failure = LLVMRunPasses(module, release ? "default<O2>" : "default<O0>", machine, options);
-    if (failure) fatal("%s", LLVMGetErrorMessage(failure));
-    LLVMDisposePassBuilderOptions(options);
-    if (llvm_path && LLVMPrintModuleToFile(module, llvm_path, &error)) fatal("%s", error);
-    if (LLVMTargetMachineEmitToFile(machine, module, (char *)object_path, LLVMObjectFile, &error))
-        fatal("%s", error);
-    LLVMDisposeBuilder(builder);
-    LLVMDisposeBuilder(allocas);
-    LLVMDisposeTargetData(layout);
-    LLVMDisposeTargetMachine(machine);
-    LLVMDisposeModule(module);
-    LLVMContextDispose(context);
+static void reset_type_cache(Program *program) {
     for (int i = 0; i < program->structs.len; i++) ((StructDecl *)program->structs.items[i])->llvm = NULL;
     for (int i = 0; i < program->enums.len; i++) {
         EnumDecl *ed = program->enums.items[i];
         ed->llvm = NULL;
         for (int j = 0; j < ed->variants.len; j++) ((Variant *)ed->variants.items[j])->llvm_payload = NULL;
     }
+    for (int i = 0; i < program->funcs.len; i++) ((Func *)program->funcs.items[i])->llvm = NULL;
+}
+
+static void finish_module(CodegenSession *session, Program *program, const char *object_path, const char *llvm_path) {
+    char *error = NULL;
+    if (LLVMVerifyModule(module, LLVMReturnStatusAction, &error)) fatal("internal: invalid LLVM IR: %s", error);
+    LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
+    LLVMErrorRef failure = LLVMRunPasses(module, session->release ? "default<O2>" : "default<O0>", session->machine,
+                                         options);
+    if (failure) fatal("%s", LLVMGetErrorMessage(failure));
+    LLVMDisposePassBuilderOptions(options);
+    if (llvm_path && LLVMPrintModuleToFile(module, llvm_path, &error)) fatal("%s", error);
+    if (LLVMTargetMachineEmitToFile(session->machine, module, (char *)object_path, LLVMObjectFile, &error))
+        fatal("%s", error);
+    LLVMDisposeBuilder(builder);
+    LLVMDisposeBuilder(allocas);
+    LLVMDisposeTargetData(layout);
+    LLVMDisposeModule(module);
+    LLVMContextDispose(context);
+    reset_type_cache(program);
+}
+
+static void declare_all(Program *program) {
+    for (int i = 0; i < program->funcs.len; i++)
+        if (!((Func *)program->funcs.items[i])->is_predicate) declare(program->funcs.items[i]);
+}
+
+void codegen_function(CodegenSession *session, Program *program, Func *func, const char *object_path) {
+    begin_module(session);
+    declare_all(program);
+    define(func);
+    finish_module(session, program, object_path, NULL);
+}
+
+void codegen(Program *program, const char *object_path, const char *llvm_path, bool release) {
+    CodegenSession *session = codegen_session_new(release);
+    begin_module(session);
+    declare_all(program);
+    for (int i = 0; i < program->funcs.len; i++) {
+        Func *func = program->funcs.items[i];
+        if (!func->is_extern && !func->is_predicate) define(func);
+    }
+    finish_module(session, program, object_path, llvm_path);
+    codegen_session_free(session);
 }

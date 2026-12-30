@@ -16,7 +16,8 @@ typedef struct {
 } Loader;
 
 typedef struct {
-    int refinement, separation;
+    int refinement, separation, functions, checked, cached;
+    char *env_hash;
 } Proofs;
 
 static char *find_std(void) {
@@ -138,9 +139,38 @@ static void load_library(Loader *loader, Package *package) {
     }
 }
 
-static bool front_end(Loader *loader, Proofs *proofs) {
-    return !diag_errors && check_program(&loader->program) &&
-           verify_program(&loader->program, &proofs->refinement, &proofs->separation);
+static char *cache_base(Project *project, const char *file) {
+    if (project) return path_join(project->root, ".sven/cache");
+    char *resolved = file ? resolve_path(file) : resolve_path(".");
+    if (!resolved) resolved = str_format("%s", file ? file : ".");
+    return temp_path(str_format("sven-cache-%s", cache_id(resolved)));
+}
+
+static bool front_end(Loader *loader, Proofs *proofs, const char *cache_root) {
+    if (diag_errors || !check_program(&loader->program)) return false;
+    proofs->env_hash = cache_env_hash(&loader->program);
+    for (int i = 0; i < loader->program.funcs.len; i++) {
+        Func *func = loader->program.funcs.items[i];
+        proofs->functions += !func->is_extern && !func->is_predicate;
+    }
+    VerifyCache cache = {0};
+    if (cache_root) {
+        cache.directory = cache_subdir(cache_root, "verify");
+        cache.env_hash = proofs->env_hash;
+    }
+    bool ok = verify_program(&loader->program, &proofs->refinement, &proofs->separation,
+                             cache_root ? &cache : NULL);
+    proofs->checked = cache.checked_functions;
+    proofs->cached = cache.cached_functions;
+    return ok;
+}
+
+static void print_verification(const Proofs *proofs) {
+    if (proofs->cached)
+        printf("verified: %d refinement and %d separation obligations (%d of %d functions checked, %d cached)\n",
+               proofs->refinement, proofs->separation, proofs->checked, proofs->functions, proofs->cached);
+    else
+        printf("verified: %d refinement and %d separation obligations\n", proofs->refinement, proofs->separation);
 }
 
 static void stop_on_errors(void) {
@@ -148,10 +178,40 @@ static void stop_on_errors(void) {
     exit(1);
 }
 
-static void link_binary(const char *object, const char *binary) {
+static void link_binary(const Vec *objects, const char *binary) {
     const char *linker = getenv("SVEN_LINKER");
-    char *argv[] = {(char *)(linker ? linker : DEFAULT_LINKER), (char *)object, "-o", (char *)binary, NULL};
+    char **argv = xalloc(sizeof *argv * (objects->len + 4));
+    int count = 0;
+    argv[count++] = (char *)(linker ? linker : DEFAULT_LINKER);
+    for (int i = 0; i < objects->len; i++) argv[count++] = objects->items[i];
+    argv[count++] = "-o";
+    argv[count++] = (char *)binary;
+    argv[count] = NULL;
     if (run_tool(argv, NULL, NULL, false)) fatal("linking failed");
+}
+
+static void compile_objects(const char *cache_root, Program *program, const char *env_hash, bool release,
+                            Vec *objects, int *compiled, int *cached) {
+    char *dir = cache_subdir(cache_root, "objects");
+    CodegenSession *session = codegen_session_new(release);
+    for (int i = 0; i < program->funcs.len; i++) {
+        Func *func = program->funcs.items[i];
+        if (func->is_extern || func->is_predicate) continue;
+        char *key = cache_codegen_key(env_hash, func, release);
+        char *id = cache_id(func->full_name);
+        char *object = path_join(dir, str_format("%s.o", id));
+        char *key_path = path_join(dir, str_format("%s.key", id));
+        char *stored = file_exists(object) ? read_text(key_path) : NULL;
+        if (stored && !strcmp(stored, key)) {
+            (*cached)++;
+        } else {
+            codegen_function(session, program, func, object);
+            write_text(key_path, key);
+            (*compiled)++;
+        }
+        vec_push(objects, object);
+    }
+    codegen_session_free(session);
 }
 
 static bool has_main(const Program *program) {
@@ -165,8 +225,8 @@ bool driver_check_package(Project *project, Package *package, bool own) {
     Loader *loader = loader_new(project);
     if (own) loader->own = package;
     load_library(loader, package);
-    Proofs proofs;
-    if (!front_end(loader, &proofs)) return false;
+    Proofs proofs = {0};
+    if (!front_end(loader, &proofs, NULL)) return false;
     char *build = path_join(project->root, ".sven/build");
     make_dirs(build);
     codegen(&loader->program, str_format("%s/%s.o", build, package->name), NULL, false);
@@ -221,15 +281,31 @@ char *driver_build(BuildOptions options) {
     }
     unlink(stamp);
     verify_configure(options.explain, options.smt);
-    Proofs proofs;
-    if (!front_end(loader, &proofs)) stop_on_errors();
+    char *cache_dir = cache_base(project, NULL);
+    const char *cache = !options.explain && !options.smt ? cache_dir : NULL;
+    Proofs proofs = {0};
+    if (!front_end(loader, &proofs, cache)) stop_on_errors();
     if (application && !has_main(&loader->program)) fatal("'%s' has no 'main' function", project->manifest->entry);
     make_dirs(build);
-    codegen(&loader->program, object, options.emit_llvm ? llvm : NULL, options.release);
-    if (application) link_binary(object, binary);
-    write_text(stamp, digest);
-    printf("verified: %d refinement and %d separation obligations\nbuilt %s\n", proofs.refinement,
-           proofs.separation, display_path(application ? binary : object));
+    if (application && !options.emit_llvm) {
+        Vec objects = {0};
+        int compiled = 0, cached = 0;
+        compile_objects(cache_dir, &loader->program, proofs.env_hash, options.release, &objects, &compiled, &cached);
+        link_binary(&objects, binary);
+        write_text(stamp, digest);
+        print_verification(&proofs);
+        printf("compiled: %d of %d functions (%d cached)\n", compiled, proofs.functions, cached);
+    } else {
+        codegen(&loader->program, object, options.emit_llvm ? llvm : NULL, options.release);
+        if (application) {
+            Vec objects = {0};
+            vec_push(&objects, object);
+            link_binary(&objects, binary);
+        }
+        write_text(stamp, digest);
+        print_verification(&proofs);
+    }
+    printf("built %s\n", display_path(application ? binary : object));
     return application ? binary : NULL;
 }
 
@@ -239,33 +315,50 @@ void driver_verify(const char *file, BuildOptions options) {
     if (file) load(loader, file, NULL, NULL, (Loc){0});
     else load_project(loader);
     verify_configure(options.explain, options.smt);
-    Proofs proofs;
-    if (!front_end(loader, &proofs)) stop_on_errors();
-    int functions = 0;
-    for (int i = 0; i < loader->program.funcs.len; i++) {
-        Func *func = loader->program.funcs.items[i];
-        functions += !func->is_extern && !func->is_predicate;
-    }
-    printf("verification passed: %d functions, %d refinement and %d separation obligations proven\n", functions,
-           proofs.refinement, proofs.separation);
+    char *cache_dir = cache_base(project, file);
+    const char *cache = !options.explain && !options.smt ? cache_dir : NULL;
+    Proofs proofs = {0};
+    if (!front_end(loader, &proofs, cache)) stop_on_errors();
+    if (proofs.cached)
+        printf("verification passed: %d functions, %d refinement and %d separation obligations proven "
+               "(%d checked, %d cached)\n",
+               proofs.functions, proofs.refinement, proofs.separation, proofs.checked, proofs.cached);
+    else
+        printf("verification passed: %d functions, %d refinement and %d separation obligations proven\n",
+               proofs.functions, proofs.refinement, proofs.separation);
 }
 
 void driver_compile(const char *file, const char *output, BuildOptions options) {
-    Loader *loader = loader_new(resolved_project(false));
+    Project *project = resolved_project(false);
+    Loader *loader = loader_new(project);
     load(loader, file, NULL, NULL, (Loc){0});
     verify_configure(options.explain, options.smt);
-    Proofs proofs;
-    if (!front_end(loader, &proofs)) stop_on_errors();
+    char *cache_dir = cache_base(project, file);
+    const char *cache = !options.explain && !options.smt ? cache_dir : NULL;
+    Proofs proofs = {0};
+    if (!front_end(loader, &proofs, cache)) stop_on_errors();
     if (!has_main(&loader->program)) fatal("'%s' has no 'main' function", file);
     if (!output) {
         const char *path = portable_path(file), *base = strrchr(path, '/');
         base = base ? base + 1 : path;
         output = str_format("%.*s", (int)strcspn(base, "."), base);
     }
-    char *object = str_format("%s.o", output);
-    codegen(&loader->program, object, options.emit_llvm ? str_format("%s.ll", output) : NULL, options.release);
-    size_t len = strlen(output), suffix = strlen(EXE_SUFFIX);
-    bool complete = len >= suffix && !strcmp(output + len - suffix, EXE_SUFFIX);
-    link_binary(object, complete ? output : str_format("%s" EXE_SUFFIX, output));
-    unlink(object);
+    const char *binary = (strlen(output) >= strlen(EXE_SUFFIX) &&
+                          !strcmp(output + strlen(output) - strlen(EXE_SUFFIX), EXE_SUFFIX))
+                             ? output
+                             : str_format("%s" EXE_SUFFIX, output);
+    if (options.emit_llvm) {
+        char *object = str_format("%s.o", output);
+        codegen(&loader->program, object, str_format("%s.ll", output), options.release);
+        Vec objects = {0};
+        vec_push(&objects, object);
+        link_binary(&objects, binary);
+        unlink(object);
+    } else {
+        Vec objects = {0};
+        int compiled = 0, cached = 0;
+        compile_objects(cache_dir, &loader->program, proofs.env_hash, options.release, &objects, &compiled, &cached);
+        link_binary(&objects, binary);
+        printf("compiled: %d of %d functions (%d cached)\n", compiled, proofs.functions, cached);
+    }
 }

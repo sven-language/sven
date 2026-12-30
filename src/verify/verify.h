@@ -4,6 +4,7 @@
 #include <cvc5/c/cvc5.h>
 
 #include "../ast.h"
+#include "../cache.h"
 
 typedef Cvc5Term Term;
 
@@ -147,6 +148,7 @@ struct Verifier {
     int suppressed_before, depth;
     Loc loc;
     int refinement_proofs, separation_proofs;
+    Func *frame;
 };
 
 State *state_clone(const State *st);
@@ -179,6 +181,7 @@ Type *element_type(Type *type);
 
 bool prove(Verifier *v, Term goal, Loc loc, const char *category, Expr *context, const char *format, ...);
 Term spec_term(Verifier *v, Expr *e);
+Term old_term(Verifier *v, Expr *e);
 Term predicate_term(Verifier *v, Expr *pred, SVal *self);
 
 Term type_bound(Type *type, bool upper);
@@ -202,6 +205,7 @@ int access_cell(Verifier *v, StructDecl *sd, Term address, Loc loc, const char *
 SVal *allocate_cell(Verifier *v, Type *type, SVal *content);
 void release_cell(Verifier *v, StructDecl *sd, Term address, Loc loc, const char *name);
 void produce(Verifier *v, Expr *assertion);
+void prove_condition(Verifier *v, Expr *condition, Loc loc, const char *what);
 void consume(Verifier *v, Expr *assertion, Loc loc, const char *what);
 void produce_all(Verifier *v, const Vec *assertions);
 void consume_all(Verifier *v, const Vec *assertions, Loc loc, const char *what);
@@ -214,6 +218,6 @@ void loop_body(Verifier *v, const LoopShape *shape, Loop *loop, Term cond);
 const Inference *infer_loop(Verifier *v, const LoopShape *shape);
 void assume_inferred(Verifier *v, const Inference *inf);
 
-bool verify_program(Program *program, int *refinement_proofs, int *separation_proofs);
+bool verify_program(Program *program, int *refinement_proofs, int *separation_proofs, VerifyCache *cache);
 
 #endif

@@ -181,9 +181,31 @@ void produce(Verifier *v, Expr *e) {
     }
 }
 
+static int pure_clauses(Expr *e, Expr **out, int count) {
+    if (e->kind == EX_BINARY && e->op == OP_LAND) {
+        count = pure_clauses(e->lhs, out, count);
+        return pure_clauses(e->rhs, out, count);
+    }
+    if (count < 64) out[count++] = e;
+    return count;
+}
+
+void prove_condition(Verifier *v, Expr *e, Loc loc, const char *what) {
+    if (e->kind == EX_BINARY && e->op == OP_LAND) {
+        Expr *clauses[64];
+        int count = pure_clauses(e, clauses, 0);
+        for (int i = 0; i < count; i++) {
+            char *reason = count > 1 ? str_format("%s (clause %d of %d)", what, i + 1, count) : str_format("%s", what);
+            prove(v, spec_term(v, clauses[i]), loc, "refinement", clauses[i], "%s", reason);
+        }
+        return;
+    }
+    prove(v, spec_term(v, e), loc, "refinement", e, "%s", what);
+}
+
 void consume(Verifier *v, Expr *e, Loc loc, const char *what) {
     if (!spatial(e)) {
-        prove(v, spec_term(v, e), loc, "refinement", e, "%s", what);
+        prove_condition(v, e, loc, what);
     } else if (e->kind == EX_ACC) {
         Term address = spec_term(v, e->lhs);
         int found = match_chunk(v, v->st->chunks, v->st->nchunks, NULL, e->lhs->type->elem->sd, &address, 1);
