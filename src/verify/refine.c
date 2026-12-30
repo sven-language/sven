@@ -53,55 +53,194 @@ static const char *op_text(Op op) {
     }
 }
 
-char *expr_text(const Expr *e) {
-    if (!e) return str_format("value");
-    switch (e->kind) {
-    case EX_VAR: return str_format("%s", e->var->name);
-    case EX_INT: return str_format("%lld", (long long)e->int_value);
-    case EX_BOOL: return str_format("%s", e->int_value ? "true" : "false");
-    case EX_NULL: return str_format("null");
-    case EX_STR: return str_format("string");
-    case EX_DEREF: return e->lhs->type->kind == TY_RAW ? str_format("raw") : str_format("*%s", expr_text(e->lhs));
-    case EX_ADDR: return str_format("&%s", expr_text(e->lhs));
-    case EX_FIELD: return str_format("%s.%s", expr_text(e->lhs), e->name);
-    case EX_LEN: return str_format("%s.len", expr_text(e->lhs));
-    case EX_INDEX: return str_format("%s[%s]", expr_text(e->lhs), expr_text(e->rhs));
-    case EX_SLICE: return str_format("%s[%s..%s]", expr_text(e->lhs), e->rhs ? expr_text(e->rhs) : "",
-                                     e->third ? expr_text(e->third) : "");
-    case EX_BINARY: return str_format("%s %s %s", expr_text(e->lhs), op_text(e->op), expr_text(e->rhs));
-    case EX_UNARY: return str_format("%s%s", op_text(e->op), expr_text(e->lhs));
-    case EX_CAST: return expr_text(e->lhs);
-    case EX_TERNARY:
-        return str_format("%s ? %s : %s", expr_text(e->lhs), expr_text(e->rhs), expr_text(e->third));
-    case EX_OLD: return str_format("old(%s)", expr_text(e->lhs));
-    case EX_TAKE: return str_format("take(%s)", expr_text(e->args.items[0]));
-    case EX_CALL: return str_format("%s(...)", e->func ? e->func->name : e->name ? e->name : "call");
-    case EX_METHOD: return str_format("%s.%s(...)", expr_text(e->lhs), e->name);
-    case EX_IS: return str_format("%s is %s", expr_text(e->lhs), e->variant ? e->variant->name : "variant");
-    default: return str_format("_");
+static int op_precedence(Op op) {
+    switch (op) {
+    case OP_IMPLIES: return 1;
+    case OP_LOR: return 2;
+    case OP_LAND: return 3;
+    case OP_OR: return 4;
+    case OP_XOR: return 5;
+    case OP_AND: return 6;
+    case OP_EQ:
+    case OP_NE: return 7;
+    case OP_LT:
+    case OP_LE:
+    case OP_GT:
+    case OP_GE: return 8;
+    case OP_SHL:
+    case OP_SHR: return 9;
+    case OP_ADD:
+    case OP_SUB:
+    case OP_WADD:
+    case OP_WSUB: return 10;
+    case OP_MUL:
+    case OP_DIV:
+    case OP_REM:
+    case OP_WMUL: return 11;
+    default: return 12;
     }
 }
 
+static char *expr_text_prec(const Expr *e, int parent);
+
+static char *expr_list_text(const Vec *items) {
+    char *text = str_format("");
+    for (int i = 0; i < items->len; i++) {
+        if (i) text = str_format("%s, ", text);
+        text = str_format("%s%s", text, expr_text_prec(items->items[i], 0));
+    }
+    return text;
+}
+
+static char *expr_text_prec(const Expr *e, int parent) {
+    if (!e) return str_format("value");
+    switch (e->kind) {
+    case EX_VAR: return str_format("%s", e->var ? e->var->name : "value");
+    case EX_NAME: return str_format("%s", e->name ? e->name : "value");
+    case EX_INT: return str_format("%lld", (long long)e->int_value);
+    case EX_FLOAT: return str_format("%g", e->float_value);
+    case EX_BOOL: return str_format("%s", e->int_value ? "true" : "false");
+    case EX_NULL: return str_format("null");
+    case EX_STR: return str_format("string");
+    case EX_DEREF: {
+        char *inner = expr_text_prec(e->lhs, 12);
+        return str_format("*%s", inner);
+    }
+    case EX_ADDR: return str_format("&%s", expr_text_prec(e->lhs, 12));
+    case EX_FIELD: {
+        const Expr *base_expr = e->lhs;
+        if (base_expr && base_expr->kind == EX_DEREF && base_expr->lhs && base_expr->lhs->type &&
+            base_expr->lhs->type->kind == TY_RAW)
+            base_expr = base_expr->lhs;
+        char *base = expr_text_prec(base_expr, 13);
+        return str_format("%s.%s", base, e->name);
+    }
+    case EX_LEN: {
+        char *base = expr_text_prec(e->lhs, 13);
+        return str_format("%s.len", base);
+    }
+    case EX_INDEX: {
+        char *base = expr_text_prec(e->lhs, 13), *index = expr_text_prec(e->rhs, 0);
+        return str_format("%s[%s]", base, index);
+    }
+    case EX_SLICE: {
+        char *base = expr_text_prec(e->lhs, 13);
+        char *lo = e->rhs ? expr_text_prec(e->rhs, 0) : str_format("");
+        char *hi = e->third ? expr_text_prec(e->third, 0) : str_format("");
+        return str_format("%s[%s..%s]", base, lo, hi);
+    }
+    case EX_BINARY: {
+        int prec = op_precedence(e->op);
+        bool right_assoc = e->op == OP_IMPLIES;
+        char *lhs = expr_text_prec(e->lhs, prec + (right_assoc ? 1 : 0));
+        char *rhs = expr_text_prec(e->rhs, prec + (right_assoc ? 0 : 1));
+        char *text = str_format("%s %s %s", lhs, op_text(e->op), rhs);
+        return prec < parent ? str_format("(%s)", text) : text;
+    }
+    case EX_UNARY: {
+        char *inner = expr_text_prec(e->lhs, 12);
+        char *text = str_format("%s%s", op_text(e->op), inner);
+        return 12 < parent ? str_format("(%s)", text) : text;
+    }
+    case EX_CAST: return expr_text_prec(e->lhs, parent);
+    case EX_TERNARY: {
+        char *text = str_format("%s ? %s : %s", expr_text_prec(e->lhs, 0), expr_text_prec(e->rhs, 0),
+                                expr_text_prec(e->third, 0));
+        return 1 < parent ? str_format("(%s)", text) : text;
+    }
+    case EX_OLD: return str_format("old(%s)", expr_text_prec(e->lhs, 0));
+    case EX_TAKE: return str_format("take(%s)", expr_text_prec(e->args.items[0], 0));
+    case EX_CALL: {
+        const char *name = e->func ? e->func->name : e->name ? e->name : "call";
+        return str_format("%s(%s)", name, expr_list_text(&e->args));
+    }
+    case EX_METHOD: {
+        char *base = expr_text_prec(e->lhs, 13);
+        return str_format("%s.%s(%s)", base, e->name ? e->name : "method", expr_list_text(&e->args));
+    }
+    case EX_IS: {
+        char *text = str_format("%s is %s", expr_text_prec(e->lhs, 8), e->variant ? e->variant->name : "variant");
+        return 8 < parent ? str_format("(%s)", text) : text;
+    }
+    case EX_STRUCT_LIT: {
+        char *text = str_format("%s{", e->name ? e->name : "struct");
+        for (int i = 0; i < e->args.len; i++) {
+            if (i) text = str_format("%s, ", text);
+            const char *field = i < e->names.len ? e->names.items[i] : NULL;
+            if (field) text = str_format("%s.%s = ", text, field);
+            text = str_format("%s%s", text, expr_text_prec(e->args.items[i], 0));
+        }
+        return str_format("%s}", text);
+    }
+    case EX_ENUM_LIT: {
+        const char *owner = e->variant && e->variant->owner ? e->variant->owner->name : NULL;
+        const char *variant = e->variant ? e->variant->name : e->name ? e->name : "variant";
+        char *name = owner ? str_format("%s.%s", owner, variant) : str_format("%s", variant);
+        return e->args.len ? str_format("%s(%s)", name, expr_list_text(&e->args)) : name;
+    }
+    case EX_ARRAY_LIT:
+    case EX_ARRAY_REPEAT: {
+        if (e->kind == EX_ARRAY_REPEAT)
+            return str_format("[%s; %s]", expr_text_prec(e->lhs, 0), expr_text_prec(e->rhs, 0));
+        return str_format("[%s]", expr_list_text(&e->args));
+    }
+    case EX_NEW: {
+        const char *name = e->texpr && e->texpr->name ? e->texpr->name : e->lhs ? e->lhs->name : "value";
+        if (e->lhs && e->lhs->kind == EX_STRUCT_LIT) return str_format("new %s", expr_text_prec(e->lhs, 0));
+        return str_format("new %s(%s)", name ? name : "value", e->lhs ? expr_text_prec(e->lhs, 0) : "");
+    }
+    case EX_NEW_SLICE:
+        return str_format("new %s[%s](%s)", e->texpr && e->texpr->name ? e->texpr->name : "array",
+                          e->rhs ? expr_text_prec(e->rhs, 0) : "", e->lhs ? expr_text_prec(e->lhs, 0) : "");
+    case EX_PRINT: return str_format("print(%s)", expr_list_text(&e->args));
+    case EX_FORALL:
+    case EX_EXISTS:
+        return str_format("%s(%s in %s..%s: %s)", e->kind == EX_FORALL ? "forall" : "exists",
+                          e->var ? e->var->name : "i", e->lhs ? expr_text_prec(e->lhs, 0) : "",
+                          e->rhs ? expr_text_prec(e->rhs, 0) : "", e->third ? expr_text_prec(e->third, 0) : "");
+    case EX_ACC:
+        return str_format("acc(%s)", e->lhs ? expr_text_prec(e->lhs, 0) : e->args.len ? expr_text_prec(e->args.items[0], 0) : "pointer");
+    case EX_PRED: {
+        const char *name = e->func ? e->func->name : e->name ? e->name : "predicate";
+        return str_format("%s(%s)", name, expr_list_text(&e->args));
+    }
+    }
+    return str_format("value");
+}
+
+char *expr_text(const Expr *e) { return expr_text_prec(e, 0); }
 static bool readable(Verifier *v, const Expr *e) {
     switch (e->kind) {
-    case EX_VAR: return e->var->id < v->st->nvars && v->st->vars[e->var->id] && !v->st->vars[e->var->id]->gone;
-    case EX_INT: return true;
+    case EX_VAR:
+        return e->var && e->var->id < v->st->nvars && v->st->vars[e->var->id] && !v->st->vars[e->var->id]->gone;
+    case EX_INT:
+    case EX_BOOL:
+    case EX_NULL:
+        return true;
+    case EX_OLD:
+        return e->lhs && e->lhs->type->kind != TY_RAW && readable(v, e->lhs);
     case EX_FIELD:
     case EX_LEN:
-    case EX_DEREF: return e->lhs->type->kind != TY_RAW && readable(v, e->lhs);
+    case EX_DEREF:
+        return e->lhs->type->kind != TY_RAW && readable(v, e->lhs);
     case EX_INDEX: return readable(v, e->lhs) && readable(v, e->rhs);
     default: return false;
     }
 }
 
+#define MAX_PROBES 24
+
 static void collect_leaves(Expr *e, Vec *out) {
-    if (!e || out->len >= 8) return;
-    bool leaf = e->kind == EX_VAR || e->kind == EX_FIELD || e->kind == EX_LEN || e->kind == EX_INDEX;
-    if (leaf && e->type && (e->type->kind == TY_INT || e->type->kind == TY_BOOL)) {
+    if (!e || out->len >= MAX_PROBES) return;
+    bool scalar = e->type && (e->type->kind == TY_INT || e->type->kind == TY_BOOL);
+    bool leaf = e->kind == EX_VAR || e->kind == EX_FIELD || e->kind == EX_LEN || e->kind == EX_INDEX ||
+                e->kind == EX_OLD;
+    if (leaf && scalar) {
         for (int i = 0; i < out->len; i++)
             if (!strcmp(expr_text(out->items[i]), expr_text(e))) return;
         vec_push(out, e);
     }
+    if (e->kind == EX_OLD) return;
     if (e->kind == EX_INDEX) collect_leaves(e->rhs, out);
     else if (e->kind != EX_FIELD && e->kind != EX_LEN && e->kind != EX_VAR && e->kind != EX_FORALL &&
              e->kind != EX_EXISTS) {
@@ -151,17 +290,101 @@ static char *counterexample_text(char **names, char **values, int count) {
     return text;
 }
 
+static bool scalar_sval(const SVal *value) {
+    return value && !value->gone && value->type &&
+           (value->type->kind == TY_INT || value->type->kind == TY_BOOL);
+}
+
+static void add_probe(char **names, Term *probes, int *count, const char *name, Term term) {
+    if (!name || *count >= MAX_PROBES) return;
+    for (int i = 0; i < *count; i++)
+        if (!strcmp(names[i], name)) return;
+    names[*count] = str_format("%s", name);
+    probes[*count] = term;
+    (*count)++;
+}
+
+static void add_value_probes(Verifier *v, const char *prefix, SVal *value, char **names, Term *probes,
+                             int *count, int depth) {
+    if (!value || value->gone || depth > 2 || *count >= MAX_PROBES) return;
+    if (value->kind == SV_PTR) {
+        if (value->chunk < 0 || value->chunk >= v->st->nheap) return;
+        add_value_probes(v, prefix, v->st->heap[value->chunk], names, probes, count, depth);
+        return;
+    }
+    if (value->kind == SV_SCALAR && value->type && value->type->kind == TY_RAW) {
+        for (int i = 0; i < v->st->nchunks && *count < MAX_PROBES; i++) {
+            Chunk *chunk = v->st->chunks[i];
+            if (chunk->pred || chunk->nargs < 1 || !term_same(chunk->args[0], value->term)) continue;
+            add_value_probes(v, prefix, chunk->value, names, probes, count, depth);
+            return;
+        }
+        return;
+    }
+    if (value->kind != SV_STRUCT || !value->type || value->type->kind != TY_STRUCT) return;
+    StructDecl *sd = value->type->sd;
+    for (int i = 0; i < sd->fields.len && i < value->nitems && *count < MAX_PROBES; i++) {
+        Field *field = sd->fields.items[i];
+        SVal *item = value->items[i];
+        char *name = str_format("%s.%s", prefix, field->name);
+        if (scalar_sval(item)) add_probe(names, probes, count, name, item->term);
+        else if (item && item->kind == SV_STRUCT)
+            add_value_probes(v, name, item, names, probes, count, depth + 1);
+    }
+}
+
+static const char *probe_name(Verifier *v, Term term) {
+    for (int i = 0; i < v->scope.len; i++) {
+        Var *var = v->scope.items[i];
+        if (var->id < 0 || var->id >= v->st->nvars) continue;
+        SVal *value = v->st->vars[var->id];
+        if (!value || value->gone || value->kind == SV_STRUCT || value->kind == SV_VIEW) continue;
+        if (term_same(value->term, term)) return var->name;
+    }
+    if (v->frame) {
+        for (int i = 0; i < v->frame->params.len; i++) {
+            Var *param = v->frame->params.items[i];
+            if (param->id < 0 || param->id >= v->st->nvars) continue;
+            SVal *value = v->st->vars[param->id];
+            if (!value || value->gone || value->kind == SV_STRUCT || value->kind == SV_VIEW) continue;
+            if (term_same(value->term, term)) return param->name;
+        }
+    }
+    return NULL;
+}
+
+static void add_chunk_probes(Verifier *v, char **names, Term *probes, int *count) {
+    for (int i = 0; i < v->st->nchunks && *count < MAX_PROBES; i++) {
+        Chunk *chunk = v->st->chunks[i];
+        char *name;
+        if (chunk->pred) {
+            char *args = str_format("");
+            for (int j = 0; j < chunk->nargs; j++) {
+                if (j) args = str_format("%s, ", args);
+                const char *known = probe_name(v, chunk->args[j]);
+                args = str_format("%s%s", args, known ? known : term_text(chunk->args[j]));
+            }
+            name = str_format("held: %s(%s)", chunk->pred->name, args);
+        } else {
+            const char *known = chunk->nargs ? probe_name(v, chunk->args[0]) : NULL;
+            name = str_format("held: acc(%s)", known ? known : chunk->nargs ? term_text(chunk->args[0]) : "memory");
+        }
+        add_probe(names, probes, count, name, chunk->guard ? chunk->guard : term_bool(true));
+    }
+}
+
 bool prove(Verifier *v, Term goal, Loc loc, const char *category, Expr *context, const char *format, ...) {
     if (v->spec) return true;
     if (v->assuming || (v->silent && diag_suppressed != v->suppressed_before)) {
         state_assume(v->st, goal);
         return true;
     }
-    char message[512];
+    char raw[512];
     va_list args;
     va_start(args, format);
-    vsnprintf(message, sizeof message, format, args);
+    vsnprintf(raw, sizeof raw, format, args);
     va_end(args);
+    char *message = context ? str_format("%s: %s", raw, expr_text(context)) : str_format("%s", raw);
     if (explain_active(v)) {
         explain_line(v, 0, "%s %s: %s", location_text(loc), category, message);
         explain_line(v, 1, "goal: %s", term_text(goal));
@@ -172,14 +395,39 @@ bool prove(Verifier *v, Term goal, Loc loc, const char *category, Expr *context,
     }
     Vec leaves = {0};
     collect_leaves(context, &leaves);
-    Term probes[8];
-    char *values[8] = {0}, *names[8];
+    Term probes[MAX_PROBES];
+    char *values[MAX_PROBES] = {0}, *names[MAX_PROBES];
     int count = 0;
     for (int i = 0; i < leaves.len; i++) {
-        if (!readable(v, leaves.items[i])) continue;
-        names[count] = expr_text(leaves.items[i]);
-        probes[count++] = spec_term(v, leaves.items[i]);
+        Expr *leaf = leaves.items[i];
+        if (!readable(v, leaf)) continue;
+        add_probe(names, probes, &count, expr_text(leaf), spec_term(v, leaf));
     }
+    if (v->frame) {
+        for (int i = 0; i < v->frame->params.len; i++) {
+            Var *param = v->frame->params.items[i];
+            if (param->id < 0 || param->id >= v->st->nvars) continue;
+            SVal *value = v->st->vars[param->id];
+            if (scalar_sval(value)) add_probe(names, probes, &count, param->name, value->term);
+            else add_value_probes(v, param->name, value, names, probes, &count, 0);
+        }
+        Var *result = v->frame->result;
+        if (result && result->id >= 0 && result->id < v->st->nvars) {
+            SVal *value = v->st->vars[result->id];
+            if (scalar_sval(value)) add_probe(names, probes, &count, result->name, value->term);
+            else add_value_probes(v, result->name, value, names, probes, &count, 0);
+        }
+    }
+    if (v->frame == v->func) {
+        for (int i = 0; i < v->scope.len; i++) {
+            Var *var = v->scope.items[i];
+            if (var->id < 0 || var->id >= v->st->nvars) continue;
+            SVal *value = v->st->vars[var->id];
+            if (scalar_sval(value)) add_probe(names, probes, &count, var->name, value->term);
+            else add_value_probes(v, var->name, value, names, probes, &count, 0);
+        }
+    }
+    add_chunk_probes(v, names, probes, &count);
     const char *unknown = NULL;
     SolverStatus status = solver_check(v->st->facts, v->st->nfacts, goal, probes, count, values, &unknown);
     bool ok = status == SOLVER_UNSAT;
