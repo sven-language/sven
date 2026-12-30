@@ -37,6 +37,14 @@ rejects() {
     fi
 }
 
+hash_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1"
+    else
+        shasum -a 256 "$1"
+    fi
+}
+
 math=$root/mirror/alice/mathlib
 library "$math" mathlib 1.0.0 'i64 triple(i64 v) requires(v >= 0 && v <= 100) ensures(result == v * 3) { return v * 3; }'
 publish "$math" v1.0.0
@@ -98,7 +106,7 @@ rejects "signer of 'geom' changed" install
 rejects "signer of 'geom' changed" update geom
 printf 'x' >>"$geom/releases/download/v0.2.0/sven-package.tar.gz"
 rejects "checksum mismatch" install
-(cd "$geom/releases/download/v0.2.0" && sha256sum sven-package.tar.gz >sven-package.tar.gz.sha256)
+(cd "$geom/releases/download/v0.2.0" && hash_file sven-package.tar.gz >sven-package.tar.gz.sha256)
 rejects "invalid package signature" install
 release "$root/key"
 "$sven" install >/dev/null
