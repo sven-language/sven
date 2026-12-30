@@ -87,8 +87,8 @@ static void command_new(const char *name, bool lib) {
 
 static void command_clean(void) {
     Project *project = project_open(true);
-    const char *outputs[] = {"build", ".sven/build", ".sven/tmp", "dist"};
-    for (int i = 0; i < 4; i++) remove_tree(path_join(project->root, outputs[i]));
+    const char *outputs[] = {"build", ".sven/build", ".sven/tmp", ".sven/cache", "dist"};
+    for (int i = 0; i < 5; i++) remove_tree(path_join(project->root, outputs[i]));
 }
 
 int main(int argc, char **argv) {
