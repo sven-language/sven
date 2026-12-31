@@ -1,0 +1,121 @@
+import std.bytes;
+import std.io;
+import std.slice;
+
+using std::bytes;
+
+void main() {
+    u8[9] data = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x01];
+    println("u16 be: ", read_u16_be(data, 0) == 0x1234, " ", read_u16_be(data, 1) == 0x3456, " ", read_u16_be(data, 7) == 0xf001);
+    println("u16 le: ", read_u16_le(data, 0) == 0x3412, " ", read_u16_le(data, 1) == 0x5634, " ", read_u16_le(data, 7) == 0x01f0);
+    println("u32 be: ", read_u32_be(data, 0) == 0x12345678, " ", read_u32_be(data, 5) == 0xbcdef001);
+    println("u32 le: ", read_u32_le(data, 0) == 0x78563412, " ", read_u32_le(data, 5) == 0x01f0debc);
+    println("u64 be: ", read_u64_be(data, 0) == 0x123456789abcdef0, " ", read_u64_be(data, 1) == 0x3456789abcdef001);
+    println("u64 le: ", read_u64_le(data, 0) == 0xf0debc9a78563412, " ", read_u64_le(data, 1) == 0x01f0debc9a785634);
+
+    u8[28] out = [0; 28];
+    write_u16_be(out, 0, 0xabcd);
+    write_u16_le(out, 2, 0x1234);
+    write_u32_be(out, 4, 0x89abcdef);
+    write_u32_le(out, 8, 0x01234567);
+    write_u64_be(out, 12, 0x0123456789abcdef);
+    write_u64_le(out, 20, 0xf0e1d2c3b4a59687);
+    println("write u16: ", out[0] == 0xab && out[1] == 0xcd, " ", out[2] == 0x34 && out[3] == 0x12);
+    println("write u32: ", out[4] == 0x89 && out[5] == 0xab && out[6] == 0xcd && out[7] == 0xef, " ", out[8] == 0x67 && out[9] == 0x45 && out[10] == 0x23 && out[11] == 0x01);
+    println("write u64: ", out[12] == 0x01 && out[13] == 0x23 && out[14] == 0x45 && out[15] == 0x67 && out[16] == 0x89 && out[17] == 0xab && out[18] == 0xcd && out[19] == 0xef, " ", out[20] == 0x87 && out[21] == 0x96 && out[22] == 0xa5 && out[23] == 0xb4 && out[24] == 0xc3 && out[25] == 0xd2 && out[26] == 0xe1 && out[27] == 0xf0);
+    println("readback: ", read_u16_be(out, 0) == 0xabcd, " ", read_u16_le(out, 2) == 0x1234, " ", read_u32_be(out, 4) == 0x89abcdef, " ", read_u32_le(out, 8) == 0x01234567, " ", read_u64_be(out, 12) == 0x0123456789abcdef, " ", read_u64_le(out, 20) == 0xf0e1d2c3b4a59687);
+
+    u8[6] guard16 = [0xee; 6];
+    write_u16_be(guard16, 2, 0xabcd);
+    println("isolated u16: ", guard16[0] == 0xee && guard16[1] == 0xee && guard16[2] == 0xab && guard16[3] == 0xcd && guard16[4] == 0xee && guard16[5] == 0xee);
+    u8[6] guard16le = [0xee; 6];
+    write_u16_le(guard16le, 2, 0xabcd);
+    println("isolated u16 le: ", guard16le[0] == 0xee && guard16le[1] == 0xee && guard16le[2] == 0xcd && guard16le[3] == 0xab && guard16le[4] == 0xee && guard16le[5] == 0xee);
+    u8[8] guard32 = [0xee; 8];
+    write_u32_be(guard32, 2, 0x01020304);
+    println("isolated u32: ", guard32[0] == 0xee && guard32[1] == 0xee && guard32[2] == 0x01 && guard32[3] == 0x02 && guard32[4] == 0x03 && guard32[5] == 0x04 && guard32[6] == 0xee && guard32[7] == 0xee);
+    u8[8] guard32le = [0xee; 8];
+    write_u32_le(guard32le, 2, 0x01020304);
+    println("isolated u32 le: ", guard32le[0] == 0xee && guard32le[1] == 0xee && guard32le[2] == 0x04 && guard32le[3] == 0x03 && guard32le[4] == 0x02 && guard32le[5] == 0x01 && guard32le[6] == 0xee && guard32le[7] == 0xee);
+    u8[12] guard64 = [0xee; 12];
+    write_u64_be(guard64, 2, 0x0102030405060708);
+    println("isolated u64: ", guard64[0] == 0xee && guard64[1] == 0xee && guard64[2] == 0x01 && guard64[3] == 0x02 && guard64[4] == 0x03 && guard64[5] == 0x04 && guard64[6] == 0x05 && guard64[7] == 0x06 && guard64[8] == 0x07 && guard64[9] == 0x08 && guard64[10] == 0xee && guard64[11] == 0xee);
+    u8[12] guard64le = [0xee; 12];
+    write_u64_le(guard64le, 2, 0x0102030405060708);
+    println("isolated u64 le: ", guard64le[0] == 0xee && guard64le[1] == 0xee && guard64le[2] == 0x08 && guard64le[3] == 0x07 && guard64le[4] == 0x06 && guard64le[5] == 0x05 && guard64le[6] == 0x04 && guard64le[7] == 0x03 && guard64le[8] == 0x02 && guard64le[9] == 0x01 && guard64le[10] == 0xee && guard64le[11] == 0xee);
+
+    u8[9] tail = [0; 9];
+    write_u32_le(tail, 5, 0x01020304);
+    println("tail write: ", tail[0] == 0 && tail[4] == 0 && tail[5] == 0x04 && tail[6] == 0x03 && tail[7] == 0x02 && tail[8] == 0x01);
+
+    println("hex digits: ", hex_digit(0) == '0', " ", hex_digit(9) == '9', " ", hex_digit(10) == 'a', " ", hex_digit(15) == 'f');
+    println("hex classes: ", is_hex_digit('0'), " ", is_hex_digit('9'), " ", is_hex_digit('A'), " ", is_hex_digit('F'), " ", is_hex_digit('a'), " ", is_hex_digit('f'), " ", is_hex_digit('/'), " ", is_hex_digit(':'), " ", is_hex_digit('G'), " ", is_hex_digit('g'));
+    println("hex values: ", hex_value('0'), " ", hex_value('9'), " ", hex_value('A'), " ", hex_value('F'), " ", hex_value('a'), " ", hex_value('f'));
+
+    u8[7] raw = [0x00, 0x0f, 0x10, 0xab, 0xcd, 0xef, 0xff];
+    u8[14] encoded = [0; 14];
+    hex_encode(raw, encoded);
+    for (i64 i in 0..14)
+        invariant(0 <= i && i <= 14)
+    {
+        std::io::print_char(encoded[i]);
+    }
+    println();
+
+    u8[7] decoded = [0; 7];
+    bool ok = hex_decode("000f10AbCdEfFf", decoded);
+    println("decode: ", ok, " ", decoded[0], " ", decoded[1], " ", decoded[2], " ", decoded[3], " ", decoded[4], " ", decoded[5], " ", decoded[6]);
+
+    u8[1] empty_in = [0; 1];
+    u8[2] empty_out = [0; 2];
+    hex_encode(empty_in[0..0], empty_out[0..0]);
+    bool empty_ok = hex_decode("", empty_out[0..0]);
+    println("empty: ", empty_ok, " ", empty_out[0] == 0 && empty_out[1] == 0);
+
+    u8[2] guard = [0xaa, 0xbb];
+    bool bad = hex_decode("0g00", guard);
+    println("bad first: ", bad, " ", guard[0] == 0xaa && guard[1] == 0xbb);
+    u8[2] guard2 = [0xaa, 0xbb];
+    bad = hex_decode("00g0", guard2);
+    println("bad second: ", bad, " ", guard2[0] == 0xaa && guard2[1] == 0xbb);
+    u8[1] guard3 = [0xcc];
+    bad = hex_decode("/0", guard3);
+    println("bad slash: ", bad, " ", guard3[0] == 0xcc);
+    u8[1] guard4 = [0xcc];
+    bad = hex_decode(":0", guard4);
+    println("bad colon: ", bad, " ", guard4[0] == 0xcc);
+    u8[1] guard5 = [0xcc];
+    bad = hex_decode("G0", guard5);
+    println("bad upper: ", bad, " ", guard5[0] == 0xcc);
+    u8[1] guard6 = [0xcc];
+    bad = hex_decode("g0", guard6);
+    println("bad lower: ", bad, " ", guard6[0] == 0xcc);
+
+    u8[32] payload = [0; 32];
+    for (i64 i in 0..32)
+        invariant(0 <= i && i <= 32)
+    {
+        payload[i] = (i * 7 + 3) as u8;
+    }
+    u8[64] text = [0; 64];
+    hex_encode(payload, text);
+    u8[32] roundtrip = [0; 32];
+    bool round_ok = hex_decode(text, roundtrip);
+    println("roundtrip: ", round_ok, " ", std::slice::equals(payload, roundtrip));
+
+    u8[3] upper = [0; 3];
+    ok = hex_decode("ABCDEF", upper);
+    println("uppercase: ", ok, " ", upper[0] == 0xab && upper[1] == 0xcd && upper[2] == 0xef);
+
+    u8[256] all = [0; 256];
+    for (i64 i in 0..256)
+        invariant(0 <= i && i <= 256)
+    {
+        all[i] = i as u8;
+    }
+    u8[512] all_text = [0; 512];
+    hex_encode(all, all_text);
+    u8[256] all_back = [0; 256];
+    bool all_ok = hex_decode(all_text, all_back);
+    println("all bytes roundtrip: ", all_ok, " ", std::slice::equals(all, all_back));
+}

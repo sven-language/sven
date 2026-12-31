@@ -43,6 +43,24 @@ Generic helpers over slices. Array arguments are accepted where slice parameters
 - `i64 lower_bound<T>(const T[] sorted, T wanted)` requires `sorted` to be sorted. It returns a position in `[0, sorted.len]`; all earlier elements are `< wanted`, all elements from the result onward are `>= wanted`.
 - `i64 binary_search<T>(const T[] sorted, T wanted)` requires `sorted` to be sorted. It returns an index of `wanted`, or `-1` when no element equals it.
 
+## `std::bytes`
+
+Byte-order readers and writers plus hexadecimal encoding. All functions work on slices and allocate nothing; read/write functions require the offset to leave enough bytes in the slice. The opposite-endian writer/reader functions are direct counterparts.
+
+| Function | Contract and behavior |
+| --- | --- |
+| `bool is_hex_digit(u8 value)` | True exactly for ASCII `'0'..'9'`, `'a'..'f'`, and `'A'..'F'`. |
+| `u8 hex_digit(u8 value)` | Requires `value < 16`. Returns the lowercase hexadecimal digit for `value`. |
+| `u8 hex_value(u8 value)` | Requires a valid hexadecimal digit. Returns its numeric value in `[0, 15]`; upper- and lowercase digits are accepted. |
+| `u16 read_u16_be(const u8[] data, i64 offset)` / `read_u16_le` | Requires `0 <= offset && offset <= data.len - 2`. Reads a big- or little-endian 16-bit value. |
+| `u32 read_u32_be(const u8[] data, i64 offset)` / `read_u32_le` | Requires `0 <= offset && offset <= data.len - 4`. Reads a 32-bit value. |
+| `u64 read_u64_be(const u8[] data, i64 offset)` / `read_u64_le` | Requires `0 <= offset && offset <= data.len - 8`. Reads a 64-bit value. |
+| `void write_u16_be(u8[] out, i64 offset, u16 value)` / `write_u16_le` | Requires `0 <= offset && offset <= out.len - 2`. Writes the two bytes in the selected order; other bytes are untouched. |
+| `void write_u32_be(u8[] out, i64 offset, u32 value)` / `write_u32_le` | Requires `0 <= offset && offset <= out.len - 4`. Writes the four bytes; other bytes are untouched. |
+| `void write_u64_be(u8[] out, i64 offset, u64 value)` / `write_u64_le` | Requires `0 <= offset && offset <= out.len - 8`. Writes the eight bytes; other bytes are untouched. |
+| `void hex_encode(const u8[] data, u8[] out)` | Requires `data.len <= MAX_HEX_BYTES` and `out.len == data.len * 2`, where `MAX_HEX_BYTES = 4611686018427387903`. Writes each byte as two lowercase hexadecimal digits. |
+| `bool hex_decode(const u8[] text, u8[] out)` | Requires `out.len <= MAX_HEX_BYTES` and `text.len == out.len * 2`. Returns `false` without modifying `out` if any character is not a hexadecimal digit; otherwise decodes all pairs and returns `true`. Upper- and lowercase digits are accepted. |
+
 ## `std::text`
 
 Functions over `str` values. A `str` is a byte view: `text.len` is the byte length and `text[i]` is a `u8`. Trim functions return slices of the original string without allocating or modifying bytes. Byte comparisons use unsigned values; `compare` is lexicographic and returns `-1`, `0`, or `1`.

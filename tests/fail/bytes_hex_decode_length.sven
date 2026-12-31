@@ -1,0 +1,7 @@
+// error: precondition of 'hex_decode' may not hold: text.len == out.len * 2
+import std.bytes;
+
+void main() {
+    u8[2] out = [0; 2];
+    println(std::bytes::hex_decode("abc", out));
+}

@@ -1,0 +1,267 @@
+namespace std::bytes {
+    const i64 MAX_HEX_BYTES = 4611686018427387903;
+
+    bool is_hex_digit(u8 value)
+        ensures(result == (('0' <= value && value <= '9') || ('a' <= value && value <= 'f') || ('A' <= value && value <= 'F')))
+    {
+        return ('0' <= value && value <= '9') || ('a' <= value && value <= 'f') || ('A' <= value && value <= 'F');
+    }
+
+    u8 hex_digit(u8 value)
+        requires(value < 16)
+        ensures(result == (value < 10 ? '0' + value : 'a' + value - 10))
+    {
+        return value < 10 ? '0' + value : 'a' + value - 10;
+    }
+
+    u8 hex_value(u8 value)
+        requires(('0' <= value && value <= '9') || ('a' <= value && value <= 'f') || ('A' <= value && value <= 'F'))
+        ensures(0 <= result && result <= 15)
+        ensures(result == (value <= '9' ? value - '0' : (value <= 'F' ? value - 'A' + 10 : value - 'a' + 10)))
+    {
+        if (value <= '9') {
+            return value - '0';
+        }
+        if (value <= 'F') {
+            return value - 'A' + 10;
+        }
+        return value - 'a' + 10;
+    }
+
+    u16 read_u16_be(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 2)
+        ensures(result == (((data[offset] as u16) << 8) | (data[offset + 1] as u16)))
+    {
+        return ((data[offset] as u16) << 8) | (data[offset + 1] as u16);
+    }
+
+    u16 read_u16_le(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 2)
+        ensures(result == ((data[offset] as u16) | ((data[offset + 1] as u16) << 8)))
+    {
+        return (data[offset] as u16) | ((data[offset + 1] as u16) << 8);
+    }
+
+    u32 read_u32_be(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 4)
+        ensures(result == (((data[offset] as u32) << 24)
+            | ((data[offset + 1] as u32) << 16)
+            | ((data[offset + 2] as u32) << 8)
+            | (data[offset + 3] as u32)))
+    {
+        return ((data[offset] as u32) << 24)
+            | ((data[offset + 1] as u32) << 16)
+            | ((data[offset + 2] as u32) << 8)
+            | (data[offset + 3] as u32);
+    }
+
+    u32 read_u32_le(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 4)
+        ensures(result == ((data[offset] as u32)
+            | ((data[offset + 1] as u32) << 8)
+            | ((data[offset + 2] as u32) << 16)
+            | ((data[offset + 3] as u32) << 24)))
+    {
+        return (data[offset] as u32)
+            | ((data[offset + 1] as u32) << 8)
+            | ((data[offset + 2] as u32) << 16)
+            | ((data[offset + 3] as u32) << 24);
+    }
+
+    u64 read_u64_be(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 8)
+        ensures(result == (((data[offset] as u64) << 56)
+            | ((data[offset + 1] as u64) << 48)
+            | ((data[offset + 2] as u64) << 40)
+            | ((data[offset + 3] as u64) << 32)
+            | ((data[offset + 4] as u64) << 24)
+            | ((data[offset + 5] as u64) << 16)
+            | ((data[offset + 6] as u64) << 8)
+            | (data[offset + 7] as u64)))
+    {
+        return ((data[offset] as u64) << 56)
+            | ((data[offset + 1] as u64) << 48)
+            | ((data[offset + 2] as u64) << 40)
+            | ((data[offset + 3] as u64) << 32)
+            | ((data[offset + 4] as u64) << 24)
+            | ((data[offset + 5] as u64) << 16)
+            | ((data[offset + 6] as u64) << 8)
+            | (data[offset + 7] as u64);
+    }
+
+    u64 read_u64_le(const u8[] data, i64 offset)
+        requires(0 <= offset && offset <= data.len - 8)
+        ensures(result == ((data[offset] as u64)
+            | ((data[offset + 1] as u64) << 8)
+            | ((data[offset + 2] as u64) << 16)
+            | ((data[offset + 3] as u64) << 24)
+            | ((data[offset + 4] as u64) << 32)
+            | ((data[offset + 5] as u64) << 40)
+            | ((data[offset + 6] as u64) << 48)
+            | ((data[offset + 7] as u64) << 56)))
+    {
+        return (data[offset] as u64)
+            | ((data[offset + 1] as u64) << 8)
+            | ((data[offset + 2] as u64) << 16)
+            | ((data[offset + 3] as u64) << 24)
+            | ((data[offset + 4] as u64) << 32)
+            | ((data[offset + 5] as u64) << 40)
+            | ((data[offset + 6] as u64) << 48)
+            | ((data[offset + 7] as u64) << 56);
+    }
+
+    void write_u16_be(u8[] out, i64 offset, u16 value)
+        requires(0 <= offset && offset <= out.len - 2)
+        ensures(out[offset] == ((value >> 8) & 255) as u8)
+        ensures(out[offset + 1] == (value & 255) as u8)
+    {
+        out[offset] = ((value >> 8) & 255) as u8;
+        out[offset + 1] = (value & 255) as u8;
+    }
+
+    void write_u16_le(u8[] out, i64 offset, u16 value)
+        requires(0 <= offset && offset <= out.len - 2)
+        ensures(out[offset] == (value & 255) as u8)
+        ensures(out[offset + 1] == ((value >> 8) & 255) as u8)
+    {
+        out[offset] = (value & 255) as u8;
+        out[offset + 1] = ((value >> 8) & 255) as u8;
+    }
+
+    void write_u32_be(u8[] out, i64 offset, u32 value)
+        requires(0 <= offset && offset <= out.len - 4)
+        ensures(out[offset] == ((value >> 24) & 255) as u8)
+        ensures(out[offset + 1] == ((value >> 16) & 255) as u8)
+        ensures(out[offset + 2] == ((value >> 8) & 255) as u8)
+        ensures(out[offset + 3] == (value & 255) as u8)
+    {
+        out[offset] = ((value >> 24) & 255) as u8;
+        out[offset + 1] = ((value >> 16) & 255) as u8;
+        out[offset + 2] = ((value >> 8) & 255) as u8;
+        out[offset + 3] = (value & 255) as u8;
+    }
+
+    void write_u32_le(u8[] out, i64 offset, u32 value)
+        requires(0 <= offset && offset <= out.len - 4)
+        ensures(out[offset] == (value & 255) as u8)
+        ensures(out[offset + 1] == ((value >> 8) & 255) as u8)
+        ensures(out[offset + 2] == ((value >> 16) & 255) as u8)
+        ensures(out[offset + 3] == ((value >> 24) & 255) as u8)
+    {
+        out[offset] = (value & 255) as u8;
+        out[offset + 1] = ((value >> 8) & 255) as u8;
+        out[offset + 2] = ((value >> 16) & 255) as u8;
+        out[offset + 3] = ((value >> 24) & 255) as u8;
+    }
+
+    void write_u64_be(u8[] out, i64 offset, u64 value)
+        requires(0 <= offset && offset <= out.len - 8)
+        ensures(out[offset] == ((value >> 56) & 255) as u8)
+        ensures(out[offset + 1] == ((value >> 48) & 255) as u8)
+        ensures(out[offset + 2] == ((value >> 40) & 255) as u8)
+        ensures(out[offset + 3] == ((value >> 32) & 255) as u8)
+        ensures(out[offset + 4] == ((value >> 24) & 255) as u8)
+        ensures(out[offset + 5] == ((value >> 16) & 255) as u8)
+        ensures(out[offset + 6] == ((value >> 8) & 255) as u8)
+        ensures(out[offset + 7] == (value & 255) as u8)
+    {
+        out[offset] = ((value >> 56) & 255) as u8;
+        out[offset + 1] = ((value >> 48) & 255) as u8;
+        out[offset + 2] = ((value >> 40) & 255) as u8;
+        out[offset + 3] = ((value >> 32) & 255) as u8;
+        out[offset + 4] = ((value >> 24) & 255) as u8;
+        out[offset + 5] = ((value >> 16) & 255) as u8;
+        out[offset + 6] = ((value >> 8) & 255) as u8;
+        out[offset + 7] = (value & 255) as u8;
+    }
+
+    void write_u64_le(u8[] out, i64 offset, u64 value)
+        requires(0 <= offset && offset <= out.len - 8)
+        ensures(out[offset] == (value & 255) as u8)
+        ensures(out[offset + 1] == ((value >> 8) & 255) as u8)
+        ensures(out[offset + 2] == ((value >> 16) & 255) as u8)
+        ensures(out[offset + 3] == ((value >> 24) & 255) as u8)
+        ensures(out[offset + 4] == ((value >> 32) & 255) as u8)
+        ensures(out[offset + 5] == ((value >> 40) & 255) as u8)
+        ensures(out[offset + 6] == ((value >> 48) & 255) as u8)
+        ensures(out[offset + 7] == ((value >> 56) & 255) as u8)
+    {
+        out[offset] = (value & 255) as u8;
+        out[offset + 1] = ((value >> 8) & 255) as u8;
+        out[offset + 2] = ((value >> 16) & 255) as u8;
+        out[offset + 3] = ((value >> 24) & 255) as u8;
+        out[offset + 4] = ((value >> 32) & 255) as u8;
+        out[offset + 5] = ((value >> 40) & 255) as u8;
+        out[offset + 6] = ((value >> 48) & 255) as u8;
+        out[offset + 7] = ((value >> 56) & 255) as u8;
+    }
+
+    void hex_encode(const u8[] data, u8[] out)
+        requires(data.len <= MAX_HEX_BYTES)
+        requires(out.len == data.len * 2)
+        ensures(forall(i in 0..data.len:
+            out[i * 2] == (data[i] / 16 < 10 ? '0' + data[i] / 16 : 'a' + data[i] / 16 - 10)
+            && out[i * 2 + 1] == (data[i] % 16 < 10 ? '0' + data[i] % 16 : 'a' + data[i] % 16 - 10)))
+    {
+        for (i64 i in 0..data.len)
+            invariant(0 <= i && i <= data.len)
+            invariant(forall(k in 0..i:
+                out[k * 2] == (data[k] / 16 < 10 ? '0' + data[k] / 16 : 'a' + data[k] / 16 - 10)
+                && out[k * 2 + 1] == (data[k] % 16 < 10 ? '0' + data[k] % 16 : 'a' + data[k] % 16 - 10)))
+        {
+            u8 byte = data[i];
+            out[i * 2] = hex_digit(byte / 16);
+            out[i * 2 + 1] = hex_digit(byte % 16);
+        }
+    }
+
+    bool hex_decode(const u8[] text, u8[] out)
+        requires(out.len <= MAX_HEX_BYTES)
+        requires(text.len == out.len * 2)
+        ensures(result ==> forall(i in 0..out.len:
+            out[i] == (text[i * 2] <= '9'
+                ? (text[i * 2] - '0') * 16
+                : (text[i * 2] <= 'F' ? (text[i * 2] - 'A' + 10) * 16 : (text[i * 2] - 'a' + 10) * 16))
+                + (text[i * 2 + 1] <= '9'
+                    ? text[i * 2 + 1] - '0'
+                    : (text[i * 2 + 1] <= 'F' ? text[i * 2 + 1] - 'A' + 10 : text[i * 2 + 1] - 'a' + 10))))
+        ensures(!result ==> forall(i in 0..out.len: out[i] == old(out[i])))
+    {
+        for (i64 i in 0..out.len)
+            invariant(0 <= i && i <= out.len)
+            invariant(forall(k in 0..i:
+                (('0' <= text[k * 2] && text[k * 2] <= '9')
+                    || ('a' <= text[k * 2] && text[k * 2] <= 'f')
+                    || ('A' <= text[k * 2] && text[k * 2] <= 'F'))
+                && (('0' <= text[k * 2 + 1] && text[k * 2 + 1] <= '9')
+                    || ('a' <= text[k * 2 + 1] && text[k * 2 + 1] <= 'f')
+                    || ('A' <= text[k * 2 + 1] && text[k * 2 + 1] <= 'F'))))
+        {
+            if (!is_hex_digit(text[i * 2]) || !is_hex_digit(text[i * 2 + 1])) {
+                return false;
+            }
+        }
+        for (i64 i in 0..out.len)
+            invariant(0 <= i && i <= out.len)
+            invariant(forall(k in 0..out.len:
+                (('0' <= text[k * 2] && text[k * 2] <= '9')
+                    || ('a' <= text[k * 2] && text[k * 2] <= 'f')
+                    || ('A' <= text[k * 2] && text[k * 2] <= 'F'))
+                && (('0' <= text[k * 2 + 1] && text[k * 2 + 1] <= '9')
+                    || ('a' <= text[k * 2 + 1] && text[k * 2 + 1] <= 'f')
+                    || ('A' <= text[k * 2 + 1] && text[k * 2 + 1] <= 'F'))))
+            invariant(forall(k in 0..i:
+                out[k] == (text[k * 2] <= '9'
+                    ? (text[k * 2] - '0') * 16
+                    : (text[k * 2] <= 'F' ? (text[k * 2] - 'A' + 10) * 16 : (text[k * 2] - 'a' + 10) * 16))
+                    + (text[k * 2 + 1] <= '9'
+                        ? text[k * 2 + 1] - '0'
+                        : (text[k * 2 + 1] <= 'F' ? text[k * 2 + 1] - 'A' + 10 : text[k * 2 + 1] - 'a' + 10))))
+        {
+            u8 high = text[i * 2];
+            u8 low = text[i * 2 + 1];
+            out[i] = hex_value(high) * 16 + hex_value(low);
+        }
+        return true;
+    }
+}

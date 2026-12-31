@@ -1,0 +1,7 @@
+// error: precondition of 'read_u32_be' may not hold (clause 2 of 2): offset <= data.len - 4
+import std.bytes;
+
+void main() {
+    u8[3] data = [1, 2, 3];
+    println(std::bytes::read_u32_be(data, 0));
+}

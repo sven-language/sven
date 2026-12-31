@@ -1,0 +1,8 @@
+// error: precondition of 'hex_encode' may not hold: out.len == data.len * 2
+import std.bytes;
+
+void main() {
+    u8[4] data = [1, 2, 3, 4];
+    u8[7] out = [0; 7];
+    std::bytes::hex_encode(data, out);
+}

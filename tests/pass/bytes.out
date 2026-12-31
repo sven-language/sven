@@ -1,0 +1,32 @@
+u16 be: true true true
+u16 le: true true true
+u32 be: true true
+u32 le: true true
+u64 be: true true
+u64 le: true true
+write u16: true true
+write u32: true true
+write u64: true true
+readback: true true true true true true
+isolated u16: true
+isolated u16 le: true
+isolated u32: true
+isolated u32 le: true
+isolated u64: true
+isolated u64 le: true
+tail write: true
+hex digits: true true true true
+hex classes: true true true true true true false false false false
+hex values: 0 9 10 15 10 15
+000f10abcdefff
+decode: true 0 15 16 171 205 239 255
+empty: true true
+bad first: false true
+bad second: false true
+bad slash: false true
+bad colon: false true
+bad upper: false true
+bad lower: false true
+roundtrip: true true
+uppercase: true true
+all bytes roundtrip: true true

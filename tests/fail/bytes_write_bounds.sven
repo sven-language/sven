@@ -1,0 +1,7 @@
+// error: precondition of 'write_u16_le' may not hold (clause 2 of 2): offset <= out.len - 2
+import std.bytes;
+
+void main() {
+    u8[3] data = [1, 2, 3];
+    std::bytes::write_u16_le(data, 2, 0x1234);
+}
