@@ -47,7 +47,14 @@ CXXLIB := $(shell $(CC) -print-file-name=libstdc++.a)
 LLVM_LIBS += $(shell $(LLVM_CONFIG) --link-static --system-libs)
 LDLIBS = $(CVC5_LIBS) $(LLVM_LIBS) $(CXXLIB) -lm -lpthread -lz $(SYSLIBS)
 else
-LLVM_LIBS += $(shell $(LLVM_CONFIG) --link-static --system-libs)
+ZSTD_PREFIX := $(shell brew --prefix zstd 2>/dev/null)
+ZSTD_STATIC := $(wildcard $(ZSTD_PREFIX)/lib/libzstd.a)
+ifneq ($(ZSTD_STATIC),)
+ZSTD_LIB := $(ZSTD_STATIC)
+else
+ZSTD_LIB := -L$(ZSTD_PREFIX)/lib -lzstd
+endif
+LLVM_LIBS += $(ZSTD_LIB)
 LDLIBS = $(CVC5_LIBS) $(LLVM_LIBS) $(CXXLIB) -lm -lpthread -lz $(SYSLIBS)
 endif
 else
