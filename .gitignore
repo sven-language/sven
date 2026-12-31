@@ -3,3 +3,5 @@ sven
 sven.exe
 third_party/
 *.dll
+.static-mode
+.dynamic-mode

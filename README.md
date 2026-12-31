@@ -14,17 +14,21 @@ solver for the current system. Libraries also need `git`, `curl`, `tar` and `ssh
 
 | System | Packages |
 | --- | --- |
-| Debian, Ubuntu | `apt install gcc make curl unzip llvm-23-dev zlib1g-dev` (from apt.llvm.org if needed) |
+| Debian, Ubuntu | `apt install gcc g++ make curl unzip llvm-23-dev zlib1g-dev libzstd-dev` (from apt.llvm.org if needed) |
 | macOS | `brew install llvm` and the Xcode command line tools |
-| Windows, MSYS2 UCRT64 | `pacman -S make unzip curl mingw-w64-ucrt-x86_64-{gcc,llvm,zlib}` |
+| Windows, MSYS2 UCRT64 | `pacman -S make unzip curl mingw-w64-ucrt-x86_64-{gcc,llvm,zlib,zstd}` |
 
 LLVM 23 is required. Older LLVM versions may still build, but are not supported; set `LLVM_CONFIG`
 (for example `LLVM_CONFIG=llvm-config-18`) to select another LLVM installation.
 
+`make` links LLVM dynamically. `make STATIC=1` (or `make static`) builds a static release with
+LLVM and the solver dependencies linked into the binary. `make dynamic` selects the dynamic build
+again.
+
 ```sh
 make cvc5
-make
-make test
+make STATIC=1
+make STATIC=1 test
 sudo make install
 ```
 

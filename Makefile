@@ -1,4 +1,6 @@
 CC ?= gcc
+STATIC ?= 0
+BUILD_MODE := $(if $(filter 1,$(STATIC)),static,dynamic)
 OS := $(shell uname -s)
 ARCH := $(if $(filter arm64 aarch64,$(shell uname -m)),arm64,x86_64)
 CXXLIB := -lstdc++
@@ -33,14 +35,31 @@ else
 CVC5_LIBS = $(CVC5)/lib/libcvc5.a $(wildcard $(CVC5)/lib/libpicpolyxx.a) $(CVC5)/lib/libpicpoly.a \
             $(CVC5)/lib/libcadical.a $(CVC5)/lib/libmpfr.a $(CVC5)/lib/libgmpxx.a $(CVC5)/lib/libgmp.a
 endif
+LLVM_COMPONENTS := core support native passes
+ifeq ($(STATIC),1)
+LLVM_LIBS = $(shell $(LLVM_CONFIG) --link-static --ldflags --libs $(LLVM_COMPONENTS))
+ifeq ($(OS),Linux)
+LDFLAGS += -static
+LDLIBS = $(CVC5_LIBS) $(LLVM_LIBS) $(CXXLIB) -lm -lpthread -ldl -lrt -lz -lzstd $(SYSLIBS)
+else ifneq (,$(findstring MINGW,$(OS)))
+LDFLAGS += -static-libgcc -static-libstdc++
+CXXLIB := $(shell $(CC) -print-file-name=libstdc++.a)
+LLVM_LIBS += $(shell $(LLVM_CONFIG) --link-static --system-libs)
+LDLIBS = $(CVC5_LIBS) $(LLVM_LIBS) $(CXXLIB) -lm -lpthread -lz $(SYSLIBS)
+else
+LLVM_LIBS += $(shell $(LLVM_CONFIG) --link-static --system-libs)
+LDLIBS = $(CVC5_LIBS) $(LLVM_LIBS) $(CXXLIB) -lm -lpthread -lz $(SYSLIBS)
+endif
+else
 LDLIBS = $(CVC5_LIBS) $(shell $(LLVM_CONFIG) --ldflags --libs --system-libs) \
          $(CXXLIB) -lm -lpthread -lz $(SYSLIBS)
+endif
 
 SOURCES := $(wildcard src/*.c src/verify/*.c)
 OBJECTS := $(SOURCES:src/%.c=obj/%.o)
 
-sven$(EXE): $(OBJECTS)
-	$(CC) $(OBJECTS) $(LDLIBS) -o $@
+sven$(EXE): $(OBJECTS) .$(BUILD_MODE)-mode
+	$(CC) $(LDFLAGS) $(OBJECTS) $(LDLIBS) -o $@
 ifneq (,$(RUNTIME_DLLS))
 	cp $(addprefix $(CVC5)/bin/,$(RUNTIME_DLLS)) .
 endif
@@ -48,6 +67,16 @@ endif
 obj/%.o: src/%.c $(wildcard src/*.h src/verify/*.h)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+.static-mode .dynamic-mode:
+	@rm -f .static-mode .dynamic-mode
+	@touch $@
+
+static:
+	@$(MAKE) STATIC=1 sven$(EXE)
+
+dynamic:
+	@$(MAKE) STATIC=0 sven$(EXE)
 
 test: sven$(EXE)
 	tests/run.sh
@@ -65,6 +94,6 @@ cvc5:
 	rm third_party/cvc5.zip
 
 clean:
-	rm -rf obj sven sven.exe $(RUNTIME_DLLS)
+	rm -rf obj sven sven.exe $(RUNTIME_DLLS) .static-mode .dynamic-mode
 
-.PHONY: test install cvc5 clean
+.PHONY: test install cvc5 clean static dynamic

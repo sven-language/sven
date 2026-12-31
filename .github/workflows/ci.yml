@@ -21,10 +21,10 @@ jobs:
           curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
           chmod +x /tmp/llvm.sh
           sudo /tmp/llvm.sh 23
-          sudo apt-get install -y llvm-23-dev zlib1g-dev
+          sudo apt-get install -y llvm-23-dev zlib1g-dev libzstd-dev g++
       - if: runner.os == 'macOS'
         run: brew list --versions llvm >/dev/null || brew install llvm
-      - run: make cvc5 && make -j4 && make test
+      - run: make cvc5 && make STATIC=1 -j4 && make STATIC=1 test
       - name: package
         run: |
           name="sven-${GITHUB_REF_NAME//\//-}-${{ matrix.platform }}"
@@ -55,7 +55,7 @@ jobs:
           install: >-
             make unzip zip curl git openssh diffutils
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-zlib
-      - run: make cvc5 && make -j4 && make test
+      - run: make cvc5 && make STATIC=1 -j4 && make STATIC=1 test
       - name: package
         run: |
           name="sven-${GITHUB_REF_NAME//\//-}-windows-x86_64"
@@ -94,7 +94,7 @@ jobs:
           previous=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
           repo="https://github.com/${GH_REPO}"
           {
-            echo "Requirements: Linux needs libllvm23 and gcc; macOS needs llvm (Homebrew) and the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc."
+            echo "Requirements: Linux needs gcc; macOS needs the Xcode command line tools; Windows needs MSYS2 UCRT64 gcc. Releases bundle their compiler dependencies."
             echo
             echo "## Changelog"
             if [ -n "$previous" ]; then

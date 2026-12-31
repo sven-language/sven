@@ -2,12 +2,13 @@
 
 ## Building and installing
 
-Linux (x86-64, arm64), macOS (Apple silicon), and Windows (x86-64, MSYS2) are supported. Building requires a C compiler, LLVM 23, `curl`, `unzip`, `zlib`, `git`, `tar`, and `ssh-keygen` for library operations.
+Linux (x86-64, arm64), macOS (Apple silicon), and Windows (x86-64, MSYS2) are supported. Building requires a C compiler, LLVM 23, `curl`, `unzip`, `zlib`, `zstd`, `git`, `tar`, and `ssh-keygen` for library operations.
 
 ```sh
 make cvc5       # download cvc5 1.5.0 for this system
-make
-make test
+make            # dynamic LLVM linkage
+make static     # or make STATIC=1: static release build
+make STATIC=1 test
 sudo make install
 ```
 
