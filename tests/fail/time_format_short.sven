@@ -1,0 +1,7 @@
+// error: precondition of 'format_date' may not hold: out.len >= 10
+import std.time;
+
+void main() {
+    u8[9] out = [0; 9];
+    std::time::format_date(2024, 1, 1, out);
+}

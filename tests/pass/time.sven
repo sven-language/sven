@@ -1,0 +1,178 @@
+import std.io;
+import std.time;
+
+using std::time;
+
+void show_date(i64 days)
+    requires(MIN_DAY <= days && days <= MAX_DAY)
+{
+    i64 y = 0;
+    i64 m = 0;
+    i64 d = 0;
+    civil_from_days(days, y, m, d);
+    println(y, "-", m, "-", d);
+}
+
+void show_parts(i64 timestamp)
+    requires(MIN_TIMESTAMP <= timestamp && timestamp <= MAX_TIMESTAMP)
+{
+    i64 y = 0;
+    i64 m = 0;
+    i64 d = 0;
+    i64 h = 0;
+    i64 mi = 0;
+    i64 s = 0;
+    civil_from_unix(timestamp, y, m, d, h, mi, s);
+    println(y, "-", m, "-", d, " ", h, ":", mi, ":", s);
+}
+
+void show_format(i64 year, i64 month, i64 day)
+    requires(0 <= year && year <= 9999)
+    requires(1 <= month && month <= 12)
+    requires(1 <= day && day <= 31)
+    requires(month == 2 ==> day <= ((year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28))
+    requires((month == 4 || month == 6 || month == 9 || month == 11) ==> day <= 30)
+{
+    u8[12] buf = [0xee; 12];
+    format_date(year, month, day, buf);
+    for (i64 i in 0..10)
+        invariant(0 <= i && i <= 12)
+    {
+        std::io::print_char(buf[i]);
+    }
+    println(" ", buf[10] == 0xee && buf[11] == 0xee);
+}
+
+void main() {
+    println("leap: ", is_leap_year(2000), " ", is_leap_year(1900), " ", is_leap_year(2024), " ", is_leap_year(2023), " ", is_leap_year(0), " ", is_leap_year(-4), " ", is_leap_year(-100), " ", is_leap_year(-400), " ", is_leap_year(2100), " ", is_leap_year(2400));
+    println("valid: ", valid_date(2024, 2, 29), " ", valid_date(2023, 2, 29), " ", valid_date(1900, 2, 29), " ", valid_date(2000, 2, 29), " ", valid_date(2024, 4, 31), " ", valid_date(2024, 4, 30));
+    println("valid edges: ", valid_date(2024, 13, 1), " ", valid_date(2024, 0, 1), " ", valid_date(2024, 1, 0), " ", valid_date(2024, 1, 32), " ", valid_date(-9999, 1, 1), " ", valid_date(9999, 12, 31), " ", valid_date(-10000, 1, 1), " ", valid_date(10000, 1, 1), " ", valid_date(0, 2, 29));
+
+    print("month days leap: ");
+    for (i64 month in 1..13) {
+        print(days_in_month(2024, month), " ");
+    }
+    println();
+    print("month days common: ");
+    for (i64 month in 1..13) {
+        print(days_in_month(2023, month), " ");
+    }
+    println();
+    println("year days: ", days_in_year(2024), " ", days_in_year(2023), " ", days_in_year(2000), " ", days_in_year(1900));
+
+    println("days: ", days_from_civil(1970, 1, 1), " ", days_from_civil(1970, 1, 2), " ", days_from_civil(1969, 12, 31), " ", days_from_civil(2000, 2, 29), " ", days_from_civil(2024, 2, 29), " ", days_from_civil(1900, 2, 28), " ", days_from_civil(2100, 2, 28), " ", days_from_civil(1, 1, 1), " ", days_from_civil(-9999, 1, 1), " ", days_from_civil(9999, 12, 31));
+    println("civil:");
+    show_date(0);
+    show_date(-1);
+    show_date(11016);
+    show_date(19782);
+    show_date(-719162);
+    show_date(-4371587);
+    show_date(2932896);
+    println("weekdays: ", weekday(1970, 1, 1), " ", weekday(2000, 1, 1), " ", weekday(2024, 1, 1), " ", weekday(2024, 2, 29), " ", weekday(1900, 1, 1), " ", weekday(2100, 1, 1), " ", weekday(1, 1, 1), " ", weekday(9999, 12, 31));
+    println("weekday_from_days: ", weekday_from_days(0), " ", weekday_from_days(1), " ", weekday_from_days(3), " ", weekday_from_days(4), " ", weekday_from_days(-1), " ", weekday_from_days(-7));
+
+    print("doy common: ");
+    for (i64 month in 1..13) {
+        print(day_of_year(2023, month, 1), " ");
+    }
+    println(day_of_year(2023, 12, 31));
+    print("doy leap: ");
+    for (i64 month in 1..13) {
+        print(day_of_year(2024, month, 1), " ");
+    }
+    println(day_of_year(2024, 12, 31), " ", day_of_year(2024, 2, 29));
+
+    println("unix: ", unix_from_civil(1970, 1, 1, 0, 0, 0), " ", unix_from_civil(1970, 1, 1, 23, 59, 59), " ", unix_from_civil(1970, 1, 2, 0, 0, 0), " ", unix_from_civil(1969, 12, 31, 23, 59, 59), " ", unix_from_civil(1969, 12, 31, 0, 0, 0), " ", unix_from_civil(2000, 2, 29, 12, 34, 56), " ", unix_from_civil(2024, 2, 29, 0, 0, 0), " ", unix_from_civil(2038, 1, 19, 3, 14, 7), " ", unix_from_civil(2038, 1, 19, 3, 14, 8), " ", unix_from_civil(-9999, 1, 1, 0, 0, 0), " ", unix_from_civil(9999, 12, 31, 23, 59, 59));
+    println("parts:");
+    show_parts(0);
+    show_parts(-1);
+    show_parts(-43200);
+    show_parts(-86401);
+    show_parts(951827696);
+    show_parts(1709164800);
+    show_parts(2147483647);
+    show_parts(2147483648);
+    show_parts(-377705116800);
+    show_parts(253402300799);
+
+    println("format:");
+    show_format(1970, 1, 1);
+    show_format(1, 2, 3);
+    show_format(2024, 2, 29);
+    show_format(0, 2, 29);
+    show_format(9999, 12, 31);
+
+    i64 y = 111;
+    i64 m = 222;
+    i64 d = 333;
+    bool ok = parse_date("1970-01-01", y, m, d);
+    println("parse epoch: ", ok, " ", y, " ", m, " ", d);
+    ok = parse_date("2024-02-29", y, m, d);
+    println("parse leap: ", ok, " ", y, " ", m, " ", d);
+    ok = parse_date("0000-02-29", y, m, d);
+    println("parse zero leap: ", ok, " ", y, " ", m, " ", d);
+    ok = parse_date("9999-12-31", y, m, d);
+    println("parse max: ", ok, " ", y, " ", m, " ", d);
+
+    i64 py = 7;
+    i64 pm = 8;
+    i64 pd = 9;
+    bool r = parse_date("2023-02-29", py, pm, pd);
+    println("bad day: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("1900-02-29", py, pm, pd);
+    println("bad century: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-04-31", py, pm, pd);
+    println("bad april: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-13-01", py, pm, pd);
+    println("bad month: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-00-01", py, pm, pd);
+    println("zero month: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-01-00", py, pm, pd);
+    println("zero day: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-01-32", py, pm, pd);
+    println("day 32: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024/01/01", py, pm, pd);
+    println("slash: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-1-01", py, pm, pd);
+    println("short month: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-01-1", py, pm, pd);
+    println("short day: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-01-01x", py, pm, pd);
+    println("long: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("", py, pm, pd);
+    println("empty: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("abcd-ef-gh", py, pm, pd);
+    println("letters: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-0a-01", py, pm, pd);
+    println("letter month: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date("2024-01-0g", py, pm, pd);
+    println("letter day: ", r, " ", py, " ", pm, " ", pd);
+    r = parse_date(" 2024-01-01 ", py, pm, pd);
+    println("spaces: ", r, " ", py, " ", pm, " ", pd);
+
+    if (parse_date("2024-02-29", py, pm, pd)) {
+        show_format(py, pm, pd);
+    }
+
+    i64 bad = 0;
+    for (i64 k in 0..2500) {
+        i64 timestamp = k * 100000007 - 500000000;
+        i64 sy = 0;
+        i64 sm = 0;
+        i64 sd = 0;
+        i64 sh = 0;
+        i64 smi = 0;
+        i64 ss = 0;
+        civil_from_unix(timestamp, sy, sm, sd, sh, smi, ss);
+        if (valid_date(sy, sm, sd)) {
+            i64 back = unix_from_civil(sy, sm, sd, sh, smi, ss);
+            if (back != timestamp) {
+                bad += 1;
+            }
+        } else {
+            bad += 1;
+        }
+    }
+    println("sweep mismatches: ", bad);
+}

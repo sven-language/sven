@@ -1,0 +1,6 @@
+// error: precondition of 'days_in_month' may not hold (clause 2 of 2): month <= 12
+import std.time;
+
+void main() {
+    println(std::time::days_in_month(2024, 13));
+}

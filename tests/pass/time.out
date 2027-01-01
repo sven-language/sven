@@ -1,0 +1,59 @@
+leap: true false true false true true false true false true
+valid: true false false true false true
+valid edges: false false false false true true false false true
+month days leap: 31 29 31 30 31 30 31 31 30 31 30 31 
+month days common: 31 28 31 30 31 30 31 31 30 31 30 31 
+year days: 366 365 366 365
+days: 0 1 -1 11016 19782 -25509 47540 -719162 -4371587 2932896
+civil:
+1970-1-1
+1969-12-31
+2000-2-29
+2024-2-29
+1-1-1
+-9999-1-1
+9999-12-31
+weekdays: 3 5 0 3 0 4 0 4
+weekday_from_days: 3 4 6 0 2 3
+doy common: 1 32 60 91 121 152 182 213 244 274 305 335 365
+doy leap: 1 32 61 92 122 153 183 214 245 275 306 336 366 60
+unix: 0 86399 86400 -1 -86400 951827696 1709164800 2147483647 2147483648 -377705116800 253402300799
+parts:
+1970-1-1 0:0:0
+1969-12-31 23:59:59
+1969-12-31 12:0:0
+1969-12-30 23:59:59
+2000-2-29 12:34:56
+2024-2-29 0:0:0
+2038-1-19 3:14:7
+2038-1-19 3:14:8
+-9999-1-1 0:0:0
+9999-12-31 23:59:59
+format:
+1970-01-01 true
+0001-02-03 true
+2024-02-29 true
+0000-02-29 true
+9999-12-31 true
+parse epoch: true 1970 1 1
+parse leap: true 2024 2 29
+parse zero leap: true 0 2 29
+parse max: true 9999 12 31
+bad day: false 7 8 9
+bad century: false 7 8 9
+bad april: false 7 8 9
+bad month: false 7 8 9
+zero month: false 7 8 9
+zero day: false 7 8 9
+day 32: false 7 8 9
+slash: false 7 8 9
+short month: false 7 8 9
+short day: false 7 8 9
+long: false 7 8 9
+empty: false 7 8 9
+letters: false 7 8 9
+letter month: false 7 8 9
+letter day: false 7 8 9
+spaces: false 7 8 9
+2024-02-29 true
+sweep mismatches: 0

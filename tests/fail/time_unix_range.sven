@@ -1,0 +1,12 @@
+// error: precondition of 'civil_from_unix' may not hold (clause 2 of 2): timestamp <= 253402300799
+import std.time;
+
+void main() {
+    i64 y = 0;
+    i64 m = 0;
+    i64 d = 0;
+    i64 h = 0;
+    i64 mi = 0;
+    i64 s = 0;
+    std::time::civil_from_unix(253402300800, y, m, d, h, mi, s);
+}

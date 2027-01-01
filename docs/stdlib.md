@@ -61,6 +61,32 @@ Byte-order readers and writers plus hexadecimal encoding. All functions work on 
 | `void hex_encode(const u8[] data, u8[] out)` | Requires `data.len <= MAX_HEX_BYTES` and `out.len == data.len * 2`, where `MAX_HEX_BYTES = 4611686018427387903`. Writes each byte as two lowercase hexadecimal digits. |
 | `bool hex_decode(const u8[] text, u8[] out)` | Requires `out.len <= MAX_HEX_BYTES` and `text.len == out.len * 2`. Returns `false` without modifying `out` if any character is not a hexadecimal digit; otherwise decodes all pairs and returns `true`. Upper- and lowercase digits are accepted. |
 
+## `std::time`
+
+Proleptic Gregorian calendar and Unix timestamp arithmetic in UTC-style seconds. The module is pure: it has no system-clock source, timezone support, or leap seconds. Supported years are `MIN_YEAR = -9999` through `MAX_YEAR = 9999`; supported day offsets from 1970-01-01 are `MIN_DAY = -4371587` through `MAX_DAY = 2932896`; supported timestamps are `MIN_TIMESTAMP = -377705116800` through `MAX_TIMESTAMP = 253402300799`.
+
+```sven
+import std.time;
+```
+
+`SECONDS_PER_MINUTE = 60`, `SECONDS_PER_HOUR = 3600`, `SECONDS_PER_DAY = 86400`, and `DAYS_PER_WEEK = 7` are provided as constants.
+
+| Function | Contract and behavior |
+| --- | --- |
+| `bool is_leap_year(i64 year)` | True exactly for Gregorian leap years (divisible by 4, except centuries not divisible by 400). |
+| `bool valid_date(i64 year, i64 month, i64 day)` | True exactly when the year is in `[MIN_YEAR, MAX_YEAR]`, the month is in `[1, 12]`, and the day exists in that month. |
+| `i64 days_in_month(i64 year, i64 month)` | Requires a supported year and month `1..12`. Returns `28`–`31` for that month. |
+| `i64 days_in_year(i64 year)` | Returns `365` or `366`. |
+| `i64 days_from_civil(i64 year, i64 month, i64 day)` | Requires a valid supported date. Returns the day offset from 1970-01-01 in `[MIN_DAY, MAX_DAY]`. |
+| `void civil_from_days(i64 days, i64& year, i64& month, i64& day)` | Requires `days` in `[MIN_DAY, MAX_DAY]`. Stores the corresponding supported date: `year` in `[MIN_YEAR, MAX_YEAR]`, `month` in `[1, 12]`, `day` in `[1, 31]`. |
+| `i64 weekday_from_days(i64 days)` | Returns the weekday of a day offset as `0` = Monday through `6` = Sunday. |
+| `i64 weekday(i64 year, i64 month, i64 day)` | Requires a valid supported date. Returns `0` = Monday through `6` = Sunday. |
+| `i64 day_of_year(i64 year, i64 month, i64 day)` | Requires a valid supported date. Returns the 1-based day of the year in `[1, 366]`. |
+| `i64 unix_from_civil(i64 year, i64 month, i64 day, i64 hour, i64 minute, i64 second)` | Requires a valid supported date, `0 <= hour <= 23`, `0 <= minute <= 59`, and `0 <= second <= 59`. Returns Unix seconds in `[MIN_TIMESTAMP, MAX_TIMESTAMP]`. |
+| `void civil_from_unix(i64 timestamp, i64& year, i64& month, i64& day, i64& hour, i64& minute, i64& second)` | Requires a timestamp in `[MIN_TIMESTAMP, MAX_TIMESTAMP]`. Stores the UTC-style date and time; hours are `0..23`, minutes and seconds are `0..59`. Negative timestamps are rounded down to whole days before splitting the time of day. |
+| `bool parse_date(str text, i64& year, i64& month, i64& day)` | Parses exactly `YYYY-MM-DD` with four ASCII year digits in `0000..9999`, two digits each for month and day, and a valid calendar date. Returns `false` and leaves all three outputs unchanged on any mismatch or invalid date; on success stores the parsed date and returns `true`. |
+| `void format_date(i64 year, i64 month, i64 day, u8[] out)` | Requires a valid date in `0000..9999` and `out.len >= 10`. Writes zero-padded `YYYY-MM-DD` into `out[0..10]`; bytes from index 10 onward are untouched. |
+
 ## `std::text`
 
 Functions over `str` values. A `str` is a byte view: `text.len` is the byte length and `text[i]` is a `u8`. Trim functions return slices of the original string without allocating or modifying bytes. Byte comparisons use unsigned values; `compare` is lexicographic and returns `-1`, `0`, or `1`.

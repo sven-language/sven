@@ -1,0 +1,6 @@
+// error: precondition of 'days_from_civil' may not hold: month == 2 ==> day <= (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28)
+import std.time;
+
+void main() {
+    println(std::time::days_from_civil(2023, 2, 29));
+}

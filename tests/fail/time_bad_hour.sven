@@ -1,0 +1,6 @@
+// error: precondition of 'unix_from_civil' may not hold (clause 2 of 2): hour <= 23
+import std.time;
+
+void main() {
+    println(std::time::unix_from_civil(2024, 1, 1, 24, 0, 0));
+}
